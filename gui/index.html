@@ -943,7 +943,7 @@
           <div><strong>目前開放區網 / Tailscale 連線但尚未設定 API Key</strong>建議於下方填寫或產生一組 API Key，避免區網內其他裝置未經授權呼叫您的 GPU。</div>
         </div>
 
-        <div class="form-grid" style="margin-bottom: 12px;">
+        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 12px;">
           <div class="field">
             <label for="gwHost">網路存取範圍</label>
             <select id="gwHost">
@@ -967,6 +967,18 @@
             </select>
             <div class="field-hint">搭配「自動喚醒」使用，平時 0 顯存佔用、Agent 呼叫時 8 秒自動載入！</div>
           </div>
+          <div class="field">
+            <label for="gwThinkingLevel">預設思考深度（Thinking Level）</label>
+            <select id="gwThinkingLevel" onchange="applyGatewayThinking()">
+              <option value="none" selected>關閉（none · 0 · 預設最快）</option>
+              <option value="minimal">極低（minimal · 0.1）</option>
+              <option value="low">低（low · 0.2 · 簡短思考）</option>
+              <option value="medium">中（medium · 0.7 · 平衡推理）</option>
+              <option value="high">高（high · 0.9 · 深入思考）</option>
+              <option value="xhigh">極高（xhigh / max · 0.99 · 最深思考）</option>
+            </select>
+            <div class="field-hint">外部 Agent 未指定思考參數時套用，變更後立即生效（免重啟模型）。</div>
+          </div>
         </div>
 
         <div class="switch-row">
@@ -975,6 +987,14 @@
             <div style="font-size:12px; color:var(--text-muted);">即使模型尚未手動啟動，外部 Agent 一發送請求就會自動載入 SQ-10（約 8 秒）並無縫回傳結果。</div>
           </div>
           <input id="gwAutoWake" type="checkbox" checked />
+        </div>
+
+        <div class="switch-row">
+          <div>
+            <strong style="font-size:13.2px;">🧠 強制覆蓋外部 Agent 的思考等級（忽略外部請求的思考參數）</strong>
+            <div style="font-size:12px; color:var(--text-muted);">預設關閉：開放外部 Agent 透過 <code>reasoning_effort</code>、<code>thinking_level</code>、<code>enable_thinking</code>、Ollama <code>think</code> 或 Anthropic <code>thinking</code> / <code>output_config.effort</code> 自由設定；勾選後一律強制套用上方預設思考深度。</div>
+          </div>
+          <input id="gwForceThinking" type="checkbox" onchange="applyGatewayThinking()" />
         </div>
 
         <div class="copy-row" style="grid-template-columns: 165px 1fr auto auto; margin-bottom: 12px;">
@@ -1033,6 +1053,7 @@
                 <th>協定</th>
                 <th>端點</th>
                 <th>來源</th>
+                <th>思考等級</th>
                 <th>狀態</th>
                 <th>Tokens (入/出)</th>
                 <th>出字速度</th>
@@ -1040,7 +1061,7 @@
               </tr>
             </thead>
             <tbody id="gwReqBody">
-              <tr><td colspan="8" style="text-align:center; color:var(--text-dim); padding:18px;">尚無外部 Agent 請求紀錄</td></tr>
+              <tr><td colspan="9" style="text-align:center; color:var(--text-dim); padding:18px;">尚無外部 Agent 請求紀錄</td></tr>
             </tbody>
           </table>
         </div>
@@ -1068,9 +1089,11 @@
               思考強度 (Thinking)：
               <select id="playEffort" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0b1224; color: var(--text);">
                 <option value="none" selected>關閉（立即回答 · 預設最快）</option>
+                <option value="minimal">極低 (0.1 · 輕量思考)</option>
                 <option value="low">低 (0.2 · 簡短思考)</option>
                 <option value="medium">中 (0.7 · 平衡)</option>
                 <option value="high">高 (0.9 · 深入思考)</option>
+                <option value="xhigh">極高 (0.99 · 最深思考)</option>
               </select>
             </label>
             <label style="font-size: 12.5px; color: var(--text-muted);">
@@ -1694,7 +1717,11 @@ print(resp.choices[0].message.content)`;
       const pill = document.getElementById("gwTopPill");
       const txt = document.getElementById("gwTopText");
       pill.className = "status-pill " + (gw.running ? "running" : "stopped");
-      txt.textContent = gw.running ? `Agent 閘道 :${gw.port} 開啟` : "Agent 閘道：未開啟";
+      const eff = gw.default_reasoning_effort || "none";
+      const effTag = (eff !== "none" || gw.force_reasoning_effort)
+        ? ` · Thinking: ${eff}${gw.force_reasoning_effort ? " (強制)" : ""}`
+        : "";
+      txt.textContent = gw.running ? `Agent 閘道 :${gw.port} 開啟${effTag}` : "Agent 閘道：未開啟";
 
       document.getElementById("btnGwStart").disabled = gw.running;
       document.getElementById("btnGwStop").disabled = !gw.running;
@@ -1723,6 +1750,10 @@ print(resp.choices[0].message.content)`;
         document.getElementById("gwIdle").value = String(gw.idle_unload_min || 0);
         document.getElementById("gwAutoWake").checked = !!gw.auto_wake;
         document.getElementById("gwApiKey").value = gw.api_key || "";
+        const thEl = document.getElementById("gwThinkingLevel");
+        if (thEl) thEl.value = (eff === "max") ? "xhigh" : eff;
+        const fEl = document.getElementById("gwForceThinking");
+        if (fEl) fEl.checked = !!gw.force_reasoning_effort;
       }
     }
 
@@ -1733,6 +1764,8 @@ print(resp.choices[0].message.content)`;
         idle_unload_min: parseInt(document.getElementById("gwIdle").value, 10) || 0,
         auto_wake: document.getElementById("gwAutoWake").checked,
         api_key: document.getElementById("gwApiKey").value.trim(),
+        default_reasoning_effort: (document.getElementById("gwThinkingLevel") && document.getElementById("gwThinkingLevel").value) || "none",
+        force_reasoning_effort: !!(document.getElementById("gwForceThinking") && document.getElementById("gwForceThinking").checked),
         default_pack: (document.getElementById("selPack") && document.getElementById("selPack").value) || "SQ-10",
         default_mode: selectedMode,
         default_context: parseInt(document.getElementById("selContext").value, 10) || 32768,
@@ -1740,6 +1773,20 @@ print(resp.choices[0].message.content)`;
         default_chunk: parseInt(document.getElementById("selChunk").value, 10) || 1024,
         backend_port: parseInt(document.getElementById("inpPort").value, 10) || 8081
       };
+    }
+
+    async function applyGatewayThinking() {
+      const level = (document.getElementById("gwThinkingLevel") && document.getElementById("gwThinkingLevel").value) || "none";
+      const force = !!(document.getElementById("gwForceThinking") && document.getElementById("gwForceThinking").checked);
+      const r = await fetch("/api/gateway/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ default_reasoning_effort: level, force_reasoning_effort: force })
+      });
+      const res = await r.json();
+      if (!res.ok) showToast("套用思考等級失敗：" + res.error);
+      else showToast(`已即時套用開放介面 Thinking Level：${level}${force ? "（強制覆蓋）" : ""}`);
+      await refreshStatus();
     }
 
     async function startGateway() {
@@ -1788,19 +1835,25 @@ print(resp.choices[0].message.content)`;
         const body = document.getElementById("gwReqBody");
         const list = data.requests || [];
         if (!list.length) {
-          body.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-dim); padding:18px;">尚無外部 Agent 請求紀錄</td></tr>`;
+          body.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--text-dim); padding:18px;">尚無外部 Agent 請求紀錄</td></tr>`;
           return;
         }
+        const srcMap = { client: "Client", default: "預設", force: "強制", server: "" };
         body.innerHTML = list.map(item => {
           const pLow = (item.protocol || "").toLowerCase();
           const cls = pLow.includes("ollama") ? "ollama" : pLow.includes("anthropic") ? "anthropic" : pLow.includes("system") ? "system" : "";
           const wakeTag = item.auto_woke ? ` <span style="color:#fde68a;font-size:11px;">⚡喚醒</span>` : "";
           const stCol = item.status >= 200 && item.status < 300 ? "#34d399" : "#fb7185";
+          const thVal = item.thinking || "—";
+          const thSrc = srcMap[item.thinking_source || ""] || "";
+          const thCol = thVal === "none" || thVal === "—" ? "var(--text-dim)" : "#c4b5fd";
+          const thHtml = `<span style="color:${thCol};font-weight:600;">${thVal}</span>${thSrc ? ` <span style="color:var(--text-dim);font-size:11px;">(${thSrc})</span>` : ""}`;
           return `<tr>
             <td>${item.time}</td>
             <td><span class="proto-badge ${cls}">${item.protocol}</span>${wakeTag}</td>
             <td><code>${item.path}</code></td>
             <td>${item.client}</td>
+            <td>${thHtml}</td>
             <td style="color:${stCol};font-weight:700;">${item.status}</td>
             <td>${item.prompt_tok} / ${item.gen_tok}</td>
             <td style="color:#38bdf8;font-weight:700;">${item.tps ? item.tps + " t/s" : "—"}</td>

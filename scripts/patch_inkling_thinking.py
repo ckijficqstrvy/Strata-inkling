@@ -271,7 +271,7 @@ def _patch_inkling_dialect(serve_dir: Path) -> str:
 
 
 def _patch_frontend(serve_dir: Path) -> str:
-    marker = "patched by Strata-inkling v2"
+    marker = "patched by Strata-inkling v3"
     path = serve_dir / "frontend.py"
 
     upstream_parser = (
@@ -359,6 +359,60 @@ def _patch_frontend(serve_dir: Path) -> str:
         1,
     )
 
+    v3_parser = v1_parser.replace(
+        "(patched by Strata-inkling)",
+        "(patched by Strata-inkling v3)",
+        1,
+    )
+
+    upstream_openai_effort = (
+        "    # OpenAI Chat Completions: \"reasoning_effort\"; Responses style: \"reasoning\": {\"effort\": ...}\n"
+        "    reasoning = req.get(\"reasoning\") if isinstance(req.get(\"reasoning\"), dict) else {}\n"
+        "    given = req.get(\"reasoning_effort\")\n"
+        "    # `false` is a level (thinking off, effort_kwargs): an `or` between the two fields dropped it\n"
+        "    kwargs.update(effort_kwargs(given if given is not None and given != \"\" else reasoning.get(\"effort\")))"
+    )
+
+    v3_openai_effort = (
+        "    # OpenAI Chat Completions: \"reasoning_effort\"; Responses style: \"reasoning\": {\"effort\": ...}\n"
+        "    raw_reasoning = req.get(\"reasoning\")\n"
+        "    reasoning = raw_reasoning if isinstance(raw_reasoning, dict) else {}\n"
+        "    given = req.get(\"reasoning_effort\")\n"
+        "    if given in (None, \"\") and _FAMILY == \"inkling2\":\n"
+        "        for _alias in (\"thinking_level\", \"thinking_mode\", \"think\"):\n"
+        "            if req.get(_alias) not in (None, \"\"):\n"
+        "                given = req.get(_alias)\n"
+        "                break\n"
+        "        if given in (None, \"\") and not isinstance(raw_reasoning, dict) and raw_reasoning not in (None, \"\"):\n"
+        "            given = raw_reasoning\n"
+        "        if given in (None, \"\") and reasoning.get(\"effort\") in (None, \"\"):\n"
+        "            if reasoning.get(\"enabled\") is False:\n"
+        "                given = False\n"
+        "            elif reasoning.get(\"max_tokens\"):\n"
+        "                kwargs.update(budget_effort(reasoning[\"max_tokens\"]))\n"
+        "            elif reasoning.get(\"enabled\") is True:\n"
+        "                given = True\n"
+        "        if given in (None, \"\") and not kwargs:\n"
+        "            _th = req.get(\"thinking\")\n"
+        "            if isinstance(_th, dict):\n"
+        "                if _th.get(\"type\") == \"disabled\" or _th.get(\"enabled\") is False:\n"
+        "                    given = False\n"
+        "                elif _th.get(\"effort\") not in (None, \"\"):\n"
+        "                    given = _th.get(\"effort\")\n"
+        "                elif _th.get(\"level\") not in (None, \"\"):\n"
+        "                    given = _th.get(\"level\")\n"
+        "                elif _th.get(\"budget_tokens\"):\n"
+        "                    kwargs.update(budget_effort(_th[\"budget_tokens\"]))\n"
+        "                elif _th.get(\"type\") in (\"enabled\", \"adaptive\") or _th.get(\"enabled\") is True:\n"
+        "                    given = True\n"
+        "            elif _th not in (None, \"\"):\n"
+        "                given = _th\n"
+        "        if given in (None, \"\") and not kwargs and req.get(\"enable_thinking\") not in (None, \"\"):\n"
+        "            given = req.get(\"enable_thinking\")\n"
+        "    # `false` is a level (thinking off, effort_kwargs): an `or` between the two fields dropped it\n"
+        "    kwargs.update(effort_kwargs(given if given is not None and given != \"\" else reasoning.get(\"effort\")))"
+    )
+
     replacements: list[tuple[str | tuple[str, ...], str]] = [
         (
             '                    "supports_parallel_tool_calls": inkling_calls(2),\n'
@@ -388,6 +442,10 @@ def _patch_frontend(serve_dir: Path) -> str:
             '        return {"enable_thinking": False, "reasoning_effort": "none"} if mode == "none" else {"reasoning_effort": mode}',
         ),
         (
+            upstream_openai_effort,
+            v3_openai_effort,
+        ),
+        (
             "    for k, v in ctk.items():\n"
             '        if k == "enable_thinking" and not v:\n'
             '            kwargs = {"enable_thinking": False}\n'
@@ -412,15 +470,50 @@ def _patch_frontend(serve_dir: Path) -> str:
             '    elif thinking is None and not req.get("reasoning_budget_tokens") and not think_unasked:',
         ),
         (
-            (v1_parser, upstream_parser),
-            v2_parser,
+            (v2_parser, v1_parser, upstream_parser),
+            v3_parser,
+        ),
+    ]
+    return _patch_file(path, marker, replacements)
+
+
+def _patch_http_api(serve_dir: Path) -> str:
+    marker = "Inkling-2-Mini native thinking levels v3"
+    path = serve_dir / "server_parts" / "http_api.py"
+    replacements: list[tuple[str | tuple[str, ...], str]] = [
+        (
+            "def load_shared_settings(path, warn=print) -> dict:",
+            "def load_shared_settings(path, warn=print, *, hy4: bool = False, inkling: bool = False) -> dict:",
+        ),
+        (
+            "            out.update(clean_shared_defaults({key: value}))",
+            "            out.update(clean_shared_defaults({key: value}, hy4=hy4, inkling=inkling))",
+        ),
+        (
+            "def clean_shared_defaults(d, hy4: bool = False) -> dict:\n"
+            '    """The Chat settings other apps get (POST /settings): only known keys, each checked; ValueError names a bad one."""',
+            "def clean_shared_defaults(d, hy4: bool = False, inkling: bool = False) -> dict:\n"
+            '    """The Chat settings other apps get (POST /settings): only known keys, each checked; ValueError names a bad one. Inkling-2-Mini native thinking levels v3."""',
+        ),
+        (
+            '        if key == "reasoning_effort":\n'
+            '            if value not in ("none", "low", "medium", "high") + (("max",) if hy4 else ()):    # Hy4\'s template also has max\n'
+            '                raise ValueError("reasoning_effort: none, low, medium, high or max" if hy4\n'
+            '                                 else "reasoning_effort: none, low, medium or high")',
+            '        if key == "reasoning_effort":\n'
+            '            allowed = ("none", "minimal", "low", "medium", "high", "xhigh", "max") if inkling else (\n'
+            '                ("none", "low", "medium", "high") + (("max",) if hy4 else ()))\n'
+            "            if value not in allowed:\n"
+            '                raise ValueError("reasoning_effort: none, minimal, low, medium, high, xhigh or max" if inkling\n'
+            '                                 else "reasoning_effort: none, low, medium, high or max" if hy4\n'
+            '                                 else "reasoning_effort: none, low, medium or high")',
         ),
     ]
     return _patch_file(path, marker, replacements)
 
 
 def _patch_server(serve_dir: Path) -> str:
-    marker = "Inkling-2-Mini thinking levels unlocked v2"
+    marker = "Inkling-2-Mini thinking levels unlocked v3"
     path = serve_dir / "server.py"
 
     upstream_effort_default = (
@@ -443,11 +536,25 @@ def _patch_server(serve_dir: Path) -> str:
         '        "reasoning_effort" (#1641).  Inkling-2-Mini thinking levels unlocked v2."""\n'
         '        return self.shared.get("reasoning_effort") or self.config_effort'
     )
+    v3_effort_default = (
+        "    def effort_default(self) -> str | None:\n"
+        '        """The thinking level of a request that names none: the Chat settings shared with apps first, then the config\'s\n'
+        '        "reasoning_effort" (#1641).  Inkling-2-Mini thinking levels unlocked v3."""\n'
+        '        return self.shared.get("reasoning_effort") or self.config_effort'
+    )
 
     replacements: list[tuple[str | tuple[str, ...], str]] = [
         (
-            (v1_effort_default, upstream_effort_default),
-            v2_effort_default,
+            "    def set_shared(self, defaults) -> dict:\n"
+            '        """The Chat settings every client gets for what it leaves out; {} / None = clients use their own again."""\n'
+            "        self.shared = clean_shared_defaults(defaults)",
+            "    def set_shared(self, defaults) -> dict:\n"
+            '        """The Chat settings every client gets for what it leaves out; {} / None = clients use their own again."""\n'
+            "        self.shared = clean_shared_defaults(defaults, hy4=self.hy4, inkling=self.inkling)",
+        ),
+        (
+            (v2_effort_default, v1_effort_default, upstream_effort_default),
+            v3_effort_default,
         ),
         (
             "        if self.inkling:                               # Inkling-2-Mini: skip hidden <|content_thinking|> at the prompt boundary (#6612, #6620, #6627)\n"
@@ -496,8 +603,15 @@ def _patch_server(serve_dir: Path) -> str:
             '                                text = REASONING_WRAP_UP + (force or "")',
         ),
         (
-            '            svc.config_effort = clean_shared_defaults({"reasoning_effort": cfg["reasoning_effort"]}, hy4=hy4_kind.is_hy4(cfg)).get("reasoning_effort")',
-            '            svc.config_effort = clean_shared_defaults({"reasoning_effort": cfg["reasoning_effort"]}, hy4=hy4_kind.is_hy4(cfg) or inkling_kind.is_inkling(cfg)).get("reasoning_effort")',
+            (
+                '            svc.config_effort = clean_shared_defaults({"reasoning_effort": cfg["reasoning_effort"]}, hy4=hy4_kind.is_hy4(cfg) or inkling_kind.is_inkling(cfg)).get("reasoning_effort")',
+                '            svc.config_effort = clean_shared_defaults({"reasoning_effort": cfg["reasoning_effort"]}, hy4=hy4_kind.is_hy4(cfg)).get("reasoning_effort")',
+            ),
+            '            svc.config_effort = clean_shared_defaults({"reasoning_effort": cfg["reasoning_effort"]}, hy4=hy4_kind.is_hy4(cfg), inkling=inkling_kind.is_inkling(cfg)).get("reasoning_effort")',
+        ),
+        (
+            "        svc.shared = load_shared_settings(svc.shared_path)      # #4933: one unknown key no longer clears the rest",
+            "        svc.shared = load_shared_settings(svc.shared_path, hy4=hy4_kind.is_hy4(cfg), inkling=inkling_kind.is_inkling(cfg))      # #4933: one unknown key no longer clears the rest",
         ),
     ]
     return _patch_file(path, marker, replacements)
@@ -510,6 +624,7 @@ def ensure_patched(control_dir: Path | str | None = None) -> dict[str, str]:
     return {
         "inkling_dialect.py": _patch_inkling_dialect(serve_dir),
         "frontend.py": _patch_frontend(serve_dir),
+        "http_api.py": _patch_http_api(serve_dir),
         "server.py": _patch_server(serve_dir),
     }
 

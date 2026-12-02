@@ -46,6 +46,8 @@ DEFAULT_GATEWAY_CONFIG = {
     "api_key": "",            # Optional; recommended when host == "0.0.0.0"
     "auto_wake": True,        # Auto-start Strata engine when an external Agent calls
     "idle_unload_min": 0,     # 0 = never auto-unload; >0 = unload model after N idle minutes
+    "default_reasoning_effort": "none",  # Default thinking level when external Agent omits it
+    "force_reasoning_effort": False,     # False = honor external Agent's thinking param; True = override with gateway default
     "default_pack": "SQ-10",
     "default_mode": _mac_default_mode(),
     "default_context": 32768,
@@ -53,6 +55,218 @@ DEFAULT_GATEWAY_CONFIG = {
     "default_chunk": 1024 if sys.platform == "darwin" else 512,
     "backend_port": 8081,
 }
+
+THINKING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+_THINKING_ALIASES: dict[str, str] = {
+    "none": "none", "off": "none", "no_think": "none", "disabled": "none",
+    "disable": "none", "false": "none", "0": "none", "0.0": "none",
+    "minimal": "minimal", "min": "minimal",
+    "low": "low",
+    "medium": "medium", "med": "medium", "mid": "medium", "normal": "medium",
+    "high": "high", "on": "high", "enabled": "high", "enable": "high",
+    "true": "high", "auto": "high", "default": "high", "adaptive": "high",
+    "xhigh": "xhigh", "very_high": "xhigh",
+    "max": "max", "maximum": "max",
+}
+
+
+def normalize_thinking_level(value, default: str | None = None) -> str | float | None:
+    """Normalize any client thinking level / reasoning_effort value to Inkling-2-Mini's native scale."""
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return "high" if value else "none"
+    if isinstance(value, (int, float)):
+        v = float(value)
+        if v <= 0.0:
+            return "none"
+        if v <= 1.0:
+            return 0.99 if v > 0.99 else v
+        return default
+    key = str(value).strip().lower()
+    if key in _THINKING_ALIASES:
+        return _THINKING_ALIASES[key]
+    try:
+        v = float(key)
+        if v <= 0.0:
+            return "none"
+        if v <= 1.0:
+            return 0.99 if v > 0.99 else v
+    except ValueError:
+        pass
+    return default
+
+
+def _normalize_config_effort(value) -> str:
+    norm = normalize_thinking_level(value, "none")
+    if isinstance(norm, float):
+        if norm <= 0.0:
+            return "none"
+        if norm <= 0.15:
+            return "minimal"
+        if norm <= 0.45:
+            return "low"
+        if norm <= 0.8:
+            return "medium"
+        if norm <= 0.95:
+            return "high"
+        return "xhigh"
+    return str(norm or "none")
+
+
+def _budget_to_effort(tokens) -> str | None:
+    if isinstance(tokens, bool) or tokens is None:
+        return None
+    try:
+        n = int(tokens)
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return "none"
+    if n < 2048:
+        return "low"
+    if n < 8192:
+        return "medium"
+    return "high"
+
+
+def _extract_request_thinking(
+    req_obj: dict,
+    header_effort: str | None = None,
+) -> tuple[str | float | None, int | None]:
+    """Extract (explicit_effort, explicit_budget_tokens) from OpenAI / Responses / Anthropic / Ollama / custom payloads."""
+    if not isinstance(req_obj, dict):
+        eff = normalize_thinking_level(header_effort, None) if header_effort else None
+        return eff, None
+
+    extra = req_obj.get("extra_body") if isinstance(req_obj.get("extra_body"), dict) else {}
+    sources = (req_obj, extra) if extra else (req_obj,)
+
+    budget: int | None = None
+    for src in sources:
+        for bkey in ("reasoning_budget_tokens", "thinking_budget_tokens", "thinking_token_budget", "thinking_budget"):
+            bv = src.get(bkey)
+            if isinstance(bv, int) and not isinstance(bv, bool) and bv >= 0:
+                budget = bv
+                break
+        if budget is not None:
+            break
+
+    for src in sources:
+        th = src.get("thinking")
+        if isinstance(th, dict) and str(th.get("type") or "").strip().lower() != "disabled":
+            bt = th.get("budget_tokens")
+            if isinstance(bt, int) and not isinstance(bt, bool) and bt > 0 and budget is None:
+                budget = bt
+        rs = src.get("reasoning")
+        if isinstance(rs, dict) and rs.get("enabled") is not False:
+            mt = rs.get("max_tokens")
+            if isinstance(mt, int) and not isinstance(mt, bool) and mt > 0 and budget is None:
+                budget = mt
+
+    for src in sources:
+        # Explicit disables (Anthropic thinking.type=disabled / vLLM chat_template_kwargs.enable_thinking=false)
+        th = src.get("thinking")
+        if isinstance(th, dict) and str(th.get("type") or "").strip().lower() == "disabled":
+            return "none", budget
+        ctk = src.get("chat_template_kwargs")
+        if isinstance(ctk, dict) and ctk.get("enable_thinking") is False:
+            return "none", budget
+
+        # Direct effort keys
+        for key in ("reasoning_effort", "thinking_level", "thinking_mode"):
+            if key in src and src[key] not in (None, ""):
+                eff = normalize_thinking_level(src[key], None)
+                if eff is not None:
+                    return eff, budget
+
+        # Anthropic output_config.effort
+        oc = src.get("output_config")
+        if isinstance(oc, dict) and oc.get("effort") not in (None, ""):
+            eff = normalize_thinking_level(oc["effort"], None)
+            if eff is not None:
+                return eff, budget
+
+        # OpenAI Responses / OpenRouter / LM Studio `reasoning`
+        rs = src.get("reasoning")
+        if isinstance(rs, dict):
+            if rs.get("effort") not in (None, ""):
+                eff = normalize_thinking_level(rs["effort"], None)
+                if eff is not None:
+                    return eff, budget
+            if rs.get("enabled") is False:
+                return "none", budget
+            if isinstance(rs.get("max_tokens"), int) and not isinstance(rs.get("max_tokens"), bool):
+                eff = _budget_to_effort(rs["max_tokens"])
+                if eff is not None:
+                    return eff, budget
+            if rs.get("enabled") is True:
+                return "high", budget
+        elif rs not in (None, ""):
+            eff = normalize_thinking_level(rs, None)
+            if eff is not None:
+                return eff, budget
+
+        # Anthropic / generic `thinking`
+        if isinstance(th, dict):
+            if th.get("enabled") is False:
+                return "none", budget
+            for tk in ("effort", "level"):
+                if th.get(tk) not in (None, ""):
+                    eff = normalize_thinking_level(th[tk], None)
+                    if eff is not None:
+                        return eff, budget
+            if isinstance(th.get("budget_tokens"), int) and not isinstance(th.get("budget_tokens"), bool):
+                eff = _budget_to_effort(th["budget_tokens"])
+                if eff is not None:
+                    return eff, budget
+            if str(th.get("type") or "").strip().lower() in ("enabled", "adaptive") or th.get("enabled") is True:
+                return "high", budget
+        elif th not in (None, ""):
+            eff = normalize_thinking_level(th, None)
+            if eff is not None:
+                return eff, budget
+
+        # Ollama native `think`
+        if "think" in src and src["think"] not in (None, ""):
+            eff = normalize_thinking_level(src["think"], None)
+            if eff is not None:
+                return eff, budget
+
+        # vLLM / llama.cpp `chat_template_kwargs`
+        if isinstance(ctk, dict):
+            for ck in ("reasoning_effort", "thinking_level", "thinking_mode"):
+                if ctk.get(ck) not in (None, ""):
+                    eff = normalize_thinking_level(ctk[ck], None)
+                    if eff is not None:
+                        return eff, budget
+            if ctk.get("enable_thinking") is True:
+                return "high", budget
+
+        # Top-level `enable_thinking` (Qwen / DeepSeek / Cherry Studio / Open WebUI)
+        if "enable_thinking" in src and src["enable_thinking"] not in (None, ""):
+            eff = normalize_thinking_level(src["enable_thinking"], None)
+            if eff is not None:
+                return eff, budget
+
+        # Ollama `options`
+        opts = src.get("options")
+        if isinstance(opts, dict):
+            for ok in ("reasoning_effort", "thinking_level", "thinking_mode", "think", "enable_thinking"):
+                if ok in opts and opts[ok] not in (None, ""):
+                    eff = normalize_thinking_level(opts[ok], None)
+                    if eff is not None:
+                        return eff, budget
+
+    if budget is not None and budget > 0:
+        return _budget_to_effort(budget), budget
+
+    if header_effort:
+        eff = normalize_thinking_level(header_effort, None)
+        if eff is not None:
+            return eff, budget
+
+    return None, budget
 
 MODEL_PRIMARY = "inkling-2-mini-sq-10"
 MODEL_ALIASES = [
@@ -77,12 +291,16 @@ def load_gateway_config() -> dict:
                 cfg.update(raw)
         except Exception:
             pass
+    cfg["default_reasoning_effort"] = _normalize_config_effort(cfg.get("default_reasoning_effort"))
+    cfg["force_reasoning_effort"] = bool(cfg.get("force_reasoning_effort", False))
     return cfg
 
 
 def save_gateway_config(cfg: dict) -> dict:
     merged = dict(DEFAULT_GATEWAY_CONFIG)
     merged.update(cfg)
+    merged["default_reasoning_effort"] = _normalize_config_effort(merged.get("default_reasoning_effort"))
+    merged["force_reasoning_effort"] = bool(merged.get("force_reasoning_effort", False))
     GATEWAY_CONFIG_FILE.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8")
     return merged
 
@@ -324,6 +542,7 @@ class AgentGatewayManager:
         lan_ips = get_lan_ips()
         lan_urls = [f"http://{ip}:{port}" for ip in lan_ips] if host == "0.0.0.0" else []
         idle_s = round(max(0.0, time.time() - self._last_activity), 1) if self.running else 0.0
+        default_eff = _normalize_config_effort(self.config.get("default_reasoning_effort"))
         return {
             "running": self.running,
             "host": host,
@@ -333,6 +552,9 @@ class AgentGatewayManager:
             "api_key": str(self.config.get("api_key") or ""),
             "auto_wake": bool(self.config.get("auto_wake", True)),
             "idle_unload_min": int(self.config.get("idle_unload_min") or 0),
+            "default_reasoning_effort": default_eff,
+            "force_reasoning_effort": bool(self.config.get("force_reasoning_effort", False)),
+            "reasoning_effort_levels": list(THINKING_LEVELS),
             "uptime_s": round(max(0.0, time.time() - self._started_at), 1) if self.running else 0.0,
             "idle_s": idle_s,
             "active_requests": self._active_requests,
@@ -502,8 +724,25 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
     def _cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, x-api-key, api-key, anthropic-version, anthropic-beta")
+        self.send_header(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, x-api-key, api-key, anthropic-version, anthropic-beta, x-thinking-level, x-reasoning-effort",
+        )
         self.send_header("Access-Control-Max-Age", "86400")
+
+    def _header_thinking_effort(self) -> str | None:
+        return (
+            self.headers.get("X-Thinking-Level")
+            or self.headers.get("X-Reasoning-Effort")
+            or None
+        )
+
+    @staticmethod
+    def _normalize_path(raw_path: str) -> str:
+        path = urllib.parse.urlparse(raw_path).path.rstrip("/") or "/"
+        if path.startswith("/v1/v1/"):
+            path = path[3:]
+        return path
 
     def _send_json(self, obj: dict, status: int = 200) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -554,7 +793,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
-        path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        path = self._normalize_path(self.path)
         # Public probe endpoints (Ollama & health probes expect 200 without auth)
         if path == "/":
             return self._send_text("Ollama is running")
@@ -568,6 +807,9 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "model": info["key"],
                 "max_context": st.get("context", 32768),
                 "auto_wake": bool(self.mgr.config.get("auto_wake", True)),
+                "default_reasoning_effort": _normalize_config_effort(self.mgr.config.get("default_reasoning_effort")),
+                "force_reasoning_effort": bool(self.mgr.config.get("force_reasoning_effort", False)),
+                "reasoning_effort_levels": list(THINKING_LEVELS),
             })
         if path == "/api/version":
             return self._send_json({"version": "0.6.8-strata-inkling"})
@@ -580,8 +822,10 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         if path.startswith("/v1/models/"):
             mid = urllib.parse.unquote(path[len("/v1/models/"):])
             return self._send_json(self._openai_model_obj(mid))
-        if path == "/api/v0/models":
+        if path in ("/api/v0/models", "/api/v1/models"):
             return self._handle_lmstudio_models()
+        if path == "/props":
+            return self._handle_props()
         if path == "/api/tags":
             return self._handle_ollama_tags()
         if path == "/api/ps":
@@ -592,7 +836,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._check_auth():
             return
-        path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        path = self._normalize_path(self.path)
 
         if path == "/api/show":
             return self._handle_ollama_show()
@@ -608,6 +852,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             return self._proxy_inference("OpenAI-Responses", "/v1/responses")
         if path == "/v1/messages":
             return self._proxy_inference("Anthropic", "/v1/messages")
+        if path == "/v1/messages/count_tokens":
+            return self._proxy_count_tokens()
 
         self._send_json({"error": {"message": f"Unknown POST endpoint: {path}"}}, status=404)
 
@@ -615,21 +861,33 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         if st is None:
             st = self.mgr.cached_model_status(max_age_s=3.0)
         files = st.get("files") or {}
+        health = st.get("health") or {}
         pack = files.get("model_pack") or self.mgr.config.get("default_pack") or "SQ-10"
         key = files.get("model_key") or MODEL_PRIMARY
         nbytes = int(files.get("model_bytes") or MODEL_BYTES)
         sha = str(files.get("model_sha") or MODEL_DIGEST)
         ctx = int(st.get("context") or 32768)
+        vision = bool(health.get("images"))
         aliases = [key, f"{key}:latest", "inkling-2-mini", "inkling-2-mini:latest", "inkling", "strata"]
         dedup = []
         for a in aliases:
             if a not in dedup:
                 dedup.append(a)
-        return {"pack": pack, "key": key, "bytes": nbytes, "sha": sha, "ctx": ctx, "aliases": dedup, "state": st.get("state")}
+        return {
+            "pack": pack,
+            "key": key,
+            "bytes": nbytes,
+            "sha": sha,
+            "ctx": ctx,
+            "vision": vision,
+            "aliases": dedup,
+            "state": st.get("state"),
+        }
 
     # ---------- Model Catalogs ----------
     def _openai_model_obj(self, model_id: str) -> dict:
         info = self._active_model_info()
+        default_eff = _normalize_config_effort(self.mgr.config.get("default_reasoning_effort"))
         return {
             "id": model_id,
             "object": "model",
@@ -637,6 +895,40 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             "owned_by": "strata-inkling",
             "max_model_len": info["ctx"],
             "context_length": info["ctx"],
+            "max_context_length": info["ctx"],
+            "meta": {"n_ctx": info["ctx"]},
+            "architecture": {
+                "input_modalities": ["text", "image"] if info["vision"] else ["text"],
+                "output_modalities": ["text"],
+            },
+            "capabilities": {
+                "reasoning": True,
+                "thinking": True,
+                "tools": True,
+                "function_calling": True,
+                "structured_outputs": True,
+                "vision": info["vision"],
+            },
+            "supported_parameters": [
+                "reasoning",
+                "include_reasoning",
+                "reasoning_effort",
+                "thinking",
+                "thinking_level",
+                "enable_thinking",
+                "tools",
+                "tool_choice",
+                "response_format",
+                "temperature",
+                "top_p",
+                "top_k",
+                "max_tokens",
+                "max_completion_tokens",
+                "stop",
+                "seed",
+            ],
+            "reasoning_effort_levels": list(THINKING_LEVELS),
+            "default_reasoning_effort": default_eff,
         }
 
     def _handle_openai_models(self) -> None:
@@ -648,6 +940,9 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         info = self._active_model_info()
         state = "loaded" if info["state"] == "running" else "not-loaded"
         ctx = info["ctx"]
+        caps = ["tool_use", "reasoning"]
+        if info["vision"]:
+            caps.append("vision")
         self._send_json({
             "object": "list",
             "data": [
@@ -662,8 +957,60 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                     "state": state,
                     "max_context_length": ctx,
                     "loaded_context_length": ctx if state == "loaded" else 0,
+                    "capabilities": caps,
+                    "reasoning": True,
+                    "reasoning_effort_levels": list(THINKING_LEVELS),
+                    "default_reasoning_effort": _normalize_config_effort(self.mgr.config.get("default_reasoning_effort")),
                 }
             ],
+        })
+
+    def _handle_props(self) -> None:
+        """Proxy llama.cpp/Strata /props when backend is running, or return lightweight caps without waking."""
+        st = self.mgr.cached_model_status(max_age_s=2.0)
+        bport = int(st.get("port") or self.mgr.config.get("backend_port") or 8081)
+        if st.get("state") == "running":
+            conn = None
+            reusable = False
+            try:
+                conn, resp = self.mgr._pool.request(bport, "GET", "/props", timeout=3.0)
+                data = resp.read()
+                reusable = not resp.will_close
+                if resp.status == 200:
+                    self.send_response(200)
+                    self._cors_headers()
+                    self.send_header("Content-Type", resp.getheader("Content-Type") or "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+            except Exception:
+                pass
+            finally:
+                if conn is not None:
+                    if reusable:
+                        self.mgr._pool.release(bport, conn)
+                    else:
+                        self.mgr._pool.discard(conn)
+        info = self._active_model_info(st)
+        self._send_json({
+            "default_generation_settings": {
+                "n_ctx": info["ctx"],
+                "params": {"temperature": 1.0, "n_predict": -1},
+            },
+            "total_slots": 1,
+            "model_alias": info["key"],
+            "chat_template_caps": {
+                "supports_tools": True,
+                "supports_tool_calls": True,
+                "supports_system_role": True,
+                "supports_parallel_tool_calls": True,
+                "supports_preserve_reasoning": True,
+            },
+            "modalities": {"vision": info["vision"]},
+            "is_sleeping": info["state"] != "running",
+            "reasoning_effort_levels": list(THINKING_LEVELS),
+            "default_reasoning_effort": _normalize_config_effort(self.mgr.config.get("default_reasoning_effort")),
         })
 
     def _ollama_model_entry(self, name: str) -> dict:
@@ -708,6 +1055,9 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
     def _handle_ollama_show(self) -> None:
         info = self._active_model_info()
         ctx = info["ctx"]
+        caps = ["completion", "tools", "thinking"]
+        if info["vision"]:
+            caps.append("vision")
         self._send_json({
             "modelfile": f"# Strata Inkling-2-Mini {info['pack']} (Strata native)\nFROM Inkling-2-Mini-{info['pack']}.strata",
             "parameters": f"num_ctx {ctx}\ntemperature 1.0",
@@ -724,9 +1074,148 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "general.architecture": "inkling2",
                 "general.parameter_count": 26400000000,
                 "inkling2.context_length": ctx,
+                "inkling2.reasoning_effort_levels": list(THINKING_LEVELS),
             },
-            "capabilities": ["completion", "tools"],
+            "capabilities": caps,
         })
+
+    # ---------- Thinking Level Resolution Across All Protocols ----------
+    def _resolve_thinking(self, req_obj: dict) -> tuple[str | float | None, int | None, str]:
+        """Return (applied_effort_or_None, explicit_budget, source).
+        source is one of: 'force', 'client', 'default', 'server'.
+        When applied_effort is None (source == 'server'), Strata backend uses its own default or shared Chat settings."""
+        cfg_default = _normalize_config_effort(self.mgr.config.get("default_reasoning_effort"))
+        force_default = bool(self.mgr.config.get("force_reasoning_effort", False))
+        explicit_effort, explicit_budget = _extract_request_thinking(req_obj, self._header_thinking_effort())
+
+        if force_default:
+            return cfg_default, None if cfg_default == "none" else explicit_budget, "force"
+        if explicit_effort is not None:
+            return explicit_effort, explicit_budget, "client"
+        if cfg_default != "none":
+            return cfg_default, explicit_budget, "default"
+        return None, explicit_budget, "server"
+
+    def _apply_thinking_to_body(self, body_obj: dict, proto_label: str) -> tuple[bool, str, str]:
+        """Normalize incoming client thinking parameters and apply gateway default/force policy in place.
+        Returns (modified, thinking_display, thinking_source)."""
+        applied_effort, explicit_budget, source = self._resolve_thinking(body_obj)
+        force_default = source == "force"
+        if applied_effort is None:
+            return False, "none", source
+
+        modified = False
+        if proto_label == "OpenAI":
+            body_obj["reasoning_effort"] = applied_effort
+            modified = True
+            rs = body_obj.get("reasoning")
+            if isinstance(rs, dict):
+                if force_default or "effort" not in rs:
+                    body_obj["reasoning"] = {**rs, "effort": applied_effort}
+            elif "reasoning" in body_obj:
+                body_obj.pop("reasoning", None)
+            ctk = body_obj.get("chat_template_kwargs")
+            if isinstance(ctk, dict) and force_default:
+                new_ctk = dict(ctk)
+                new_ctk["enable_thinking"] = applied_effort != "none"
+                new_ctk["reasoning_effort"] = applied_effort
+                new_ctk.pop("thinking_mode", None)
+                body_obj["chat_template_kwargs"] = new_ctk
+            if explicit_budget is not None and explicit_budget > 0 and applied_effort != "none" and not force_default:
+                if body_obj.get("reasoning_budget_tokens") is None:
+                    body_obj["reasoning_budget_tokens"] = explicit_budget
+            if force_default and applied_effort == "none":
+                body_obj.pop("reasoning_budget_tokens", None)
+
+        elif proto_label == "OpenAI-Responses":
+            rs = dict(body_obj["reasoning"]) if isinstance(body_obj.get("reasoning"), dict) else {}
+            rs["effort"] = applied_effort
+            body_obj["reasoning"] = rs
+            modified = True
+            if explicit_budget is not None and explicit_budget > 0 and applied_effort != "none" and not force_default:
+                if body_obj.get("reasoning_budget_tokens") is None:
+                    body_obj["reasoning_budget_tokens"] = explicit_budget
+            if force_default and applied_effort == "none":
+                body_obj.pop("reasoning_budget_tokens", None)
+
+        elif proto_label == "Anthropic":
+            th = body_obj.get("thinking")
+            oc = body_obj.get("output_config")
+            has_native_th = isinstance(th, dict) and (
+                str(th.get("type") or "").lower() in ("disabled", "enabled", "adaptive")
+                or th.get("budget_tokens") is not None
+            )
+            has_native_oc = isinstance(oc, dict) and oc.get("effort") not in (None, "")
+            has_nested_effort = isinstance(th, dict) and any(th.get(k) not in (None, "") for k in ("effort", "level"))
+            if not force_default and source == "client" and (has_native_th or has_native_oc) and not has_nested_effort:
+                # Native Anthropic thinking / output_config is already understood directly by Strata
+                modified = False
+            elif applied_effort == "none":
+                body_obj["thinking"] = {"type": "disabled"}
+                if isinstance(oc, dict):
+                    new_oc = dict(oc)
+                    new_oc.pop("effort", None)
+                    if new_oc:
+                        body_obj["output_config"] = new_oc
+                    else:
+                        body_obj.pop("output_config", None)
+                if force_default:
+                    body_obj.pop("reasoning_budget_tokens", None)
+                modified = True
+            else:
+                new_oc = dict(oc) if isinstance(oc, dict) else {}
+                new_oc["effort"] = applied_effort
+                body_obj["output_config"] = new_oc
+                if isinstance(th, dict) and str(th.get("type") or "").lower() == "disabled":
+                    body_obj["thinking"] = {"type": "enabled"}
+                if explicit_budget is not None and explicit_budget > 0 and not force_default:
+                    if body_obj.get("reasoning_budget_tokens") is None:
+                        body_obj["reasoning_budget_tokens"] = explicit_budget
+                modified = True
+
+        return modified, str(applied_effort), source
+
+    def _proxy_count_tokens(self) -> None:
+        """Proxy Anthropic POST /v1/messages/count_tokens with the same thinking normalization."""
+        raw = self._read_raw_body()
+        try:
+            body_obj = json.loads(raw.decode("utf-8")) if raw else {}
+            if isinstance(body_obj, dict):
+                modified, _, _ = self._apply_thinking_to_body(body_obj, "Anthropic")
+                if modified:
+                    raw = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+        except Exception:
+            pass
+        ok, bport, _, err = self.mgr.ensure_backend_ready()
+        if not ok:
+            return self._send_json({"error": {"message": err, "type": "service_unavailable"}}, status=503)
+        conn: http.client.HTTPConnection | None = None
+        reusable = False
+        try:
+            fwd_headers = {"Content-Type": self.headers.get("Content-Type") or "application/json"}
+            for h in ("anthropic-version", "anthropic-beta", "Accept"):
+                if self.headers.get(h):
+                    fwd_headers[h] = self.headers.get(h)
+            conn, resp = self.mgr._pool.request(
+                bport, "POST", "/v1/messages/count_tokens", body=raw, headers=fwd_headers, timeout=60.0
+            )
+            data = resp.read()
+            reusable = not resp.will_close
+            self.send_response(resp.status)
+            self._cors_headers()
+            self.send_header("Content-Type", resp.getheader("Content-Type") or "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except Exception as e:
+            self.mgr.invalidate_cache()
+            self._send_json({"error": {"message": f"Gateway count_tokens error: {e}"}}, status=502)
+        finally:
+            if conn is not None:
+                if reusable:
+                    self.mgr._pool.release(bport, conn)
+                else:
+                    self.mgr._pool.discard(conn)
 
     # ---------- OpenAI / Anthropic / Responses Pass-Through Proxy ----------
     def _proxy_inference(self, proto_label: str, backend_path: str) -> None:
@@ -734,14 +1223,19 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         raw = self._read_raw_body()
         req_model = MODEL_PRIMARY
         is_stream = False
+        thinking_label = "none"
+        thinking_source = "server"
         try:
             body_obj = json.loads(raw.decode("utf-8")) if raw else {}
             if isinstance(body_obj, dict):
                 req_model = str(body_obj.get("model") or MODEL_PRIMARY)
                 is_stream = bool(body_obj.get("stream"))
+                modified, thinking_label, thinking_source = self._apply_thinking_to_body(body_obj, proto_label)
                 # Ensure usage & timings come back on OpenAI stream when client didn't object
                 if proto_label == "OpenAI" and is_stream and "stream_options" not in body_obj:
                     body_obj["stream_options"] = {"include_usage": True}
+                    modified = True
+                if modified:
                     raw = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
         except Exception:
             body_obj = {}
@@ -861,6 +1355,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "path": backend_path,
                 "client": self.client_address[0],
                 "model": req_model,
+                "thinking": thinking_label,
+                "thinking_source": thinking_source,
                 "status": status_code,
                 "prompt_tok": prompt_tok,
                 "gen_tok": gen_tok,
@@ -885,7 +1381,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         stream = bool(req_obj.get("stream"))
 
         active_key = self._active_model_info()["key"]
-        chat_payload = {
+        chat_payload: dict = {
             "model": active_key,
             "messages": [{"role": "user", "content": str(prompt)}],
             "stream": stream,
@@ -893,6 +1389,12 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         for k in ("max_tokens", "temperature", "top_p", "stop"):
             if k in req_obj and req_obj[k] is not None:
                 chat_payload[k] = req_obj[k]
+        applied_effort, explicit_budget, thinking_source = self._resolve_thinking(req_obj)
+        thinking_label = str(applied_effort if applied_effort is not None else "none")
+        if applied_effort is not None:
+            chat_payload["reasoning_effort"] = applied_effort
+            if explicit_budget is not None and explicit_budget > 0 and applied_effort != "none":
+                chat_payload["reasoning_budget_tokens"] = explicit_budget
         if stream:
             chat_payload["stream_options"] = {"include_usage": True}
 
@@ -993,6 +1495,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "path": "/v1/completions",
                 "client": self.client_address[0],
                 "model": model,
+                "thinking": thinking_label,
+                "thinking_source": thinking_source,
                 "status": status_code,
                 "prompt_tok": prompt_tok,
                 "gen_tok": gen_tok,
@@ -1002,7 +1506,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             })
 
     # ---------- Ollama /api/chat & /api/generate Adapters ----------
-    def _ollama_to_openai_chat(self, req_obj: dict, is_generate: bool) -> dict:
+    def _ollama_to_openai_chat(self, req_obj: dict, is_generate: bool) -> tuple[dict, str, str]:
         opts = req_obj.get("options") if isinstance(req_obj.get("options"), dict) else {}
         if is_generate:
             msgs = []
@@ -1024,6 +1528,12 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             payload["temperature"] = opts["temperature"]
         if "top_p" in opts:
             payload["top_p"] = opts["top_p"]
+        if "top_k" in opts:
+            payload["top_k"] = opts["top_k"]
+        if "seed" in opts:
+            payload["seed"] = opts["seed"]
+        if "repeat_penalty" in opts:
+            payload["repeat_penalty"] = opts["repeat_penalty"]
         if "num_predict" in opts and int(opts["num_predict"]) > 0:
             payload["max_tokens"] = int(opts["num_predict"])
         if "stop" in opts:
@@ -1032,7 +1542,13 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             payload["tools"] = req_obj["tools"]
         if req_obj.get("format") == "json":
             payload["response_format"] = {"type": "json_object"}
-        return payload
+        applied_effort, explicit_budget, thinking_source = self._resolve_thinking(req_obj)
+        thinking_label = str(applied_effort if applied_effort is not None else "none")
+        if applied_effort is not None:
+            payload["reasoning_effort"] = applied_effort
+            if explicit_budget is not None and explicit_budget > 0 and applied_effort != "none":
+                payload["reasoning_budget_tokens"] = explicit_budget
+        return payload, thinking_label, thinking_source
 
     def _run_ollama_adapter(self, is_generate: bool) -> None:
         t0 = time.perf_counter()
@@ -1044,7 +1560,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
 
         req_model = str(req_obj.get("model") or "inkling-2-mini:latest")
         stream = req_obj.get("stream", True) is not False
-        chat_payload = self._ollama_to_openai_chat(req_obj, is_generate=is_generate)
+        chat_payload, thinking_label, thinking_source = self._ollama_to_openai_chat(req_obj, is_generate=is_generate)
         endpoint_path = "/api/generate" if is_generate else "/api/chat"
 
         self.mgr._inc_active(1)
@@ -1101,6 +1617,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                     if not ch:
                         continue
                     delta = ch[0].get("delta") or {}
+                    reasoning_piece = delta.get("reasoning_content") or ""
                     piece = delta.get("content") or ""
                     if delta.get("tool_calls"):
                         for tc in delta["tool_calls"]:
@@ -1111,15 +1628,20 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                                 cur["function"]["name"] += fn["name"]
                             if fn.get("arguments"):
                                 cur["function"]["arguments"] += fn["arguments"]
-                    if piece:
+                    if reasoning_piece or piece:
                         now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
                         if is_generate:
-                            chunk = {"model": req_model, "created_at": now_iso, "response": piece, "done": False}
+                            chunk: dict = {"model": req_model, "created_at": now_iso, "response": piece, "done": False}
+                            if reasoning_piece:
+                                chunk["thinking"] = reasoning_piece
                         else:
+                            msg_chunk: dict = {"role": "assistant", "content": piece}
+                            if reasoning_piece:
+                                msg_chunk["thinking"] = reasoning_piece
                             chunk = {
                                 "model": req_model,
                                 "created_at": now_iso,
-                                "message": {"role": "assistant", "content": piece},
+                                "message": msg_chunk,
                                 "done": False,
                             }
                         self.wfile.write((json.dumps(chunk, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -1172,6 +1694,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 ch = (obj.get("choices") or [{}])[0]
                 msg = ch.get("message") or {}
                 content = msg.get("content") or ""
+                reasoning_text = msg.get("reasoning_content") or ""
                 total_ns = int((time.perf_counter() - t0) * 1e9)
                 now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
                 out_obj: dict = {
@@ -1188,8 +1711,12 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 }
                 if is_generate:
                     out_obj["response"] = content
+                    if reasoning_text:
+                        out_obj["thinking"] = reasoning_text
                 else:
                     out_msg: dict = {"role": "assistant", "content": content}
+                    if reasoning_text:
+                        out_msg["thinking"] = reasoning_text
                     if msg.get("tool_calls"):
                         out_tcs = []
                         for tc in msg["tool_calls"]:
@@ -1225,6 +1752,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "path": endpoint_path,
                 "client": self.client_address[0],
                 "model": req_model,
+                "thinking": thinking_label,
+                "thinking_source": thinking_source,
                 "status": status_code,
                 "prompt_tok": prompt_tok,
                 "gen_tok": gen_tok,
@@ -1256,6 +1785,7 @@ def run_standalone() -> None:
     print(f"  Ollama Compatible  : {st['endpoints']['ollama']}", flush=True)
     print(f"  Anthropic Messages : {st['endpoints']['anthropic']}/v1/messages", flush=True)
     print(f"  Auto-Wake on call  : {st['auto_wake']}", flush=True)
+    print(f"  Default Thinking   : {st['default_reasoning_effort']} (force={st['force_reasoning_effort']})", flush=True)
     try:
         while True:
             time.sleep(1.0)
