@@ -57,6 +57,15 @@ DEFAULT_GATEWAY_CONFIG = {
 }
 
 THINKING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+SUPPORTED_REASONING_LEVELS = (
+    {"effort": "none", "description": "No thinking (fastest direct answer)"},
+    {"effort": "minimal", "description": "Minimal thinking (0.1)"},
+    {"effort": "low", "description": "Light thinking (0.2)"},
+    {"effort": "medium", "description": "Balanced thinking (0.7)"},
+    {"effort": "high", "description": "Deep thinking (0.9)"},
+    {"effort": "xhigh", "description": "Extra deep thinking (0.99)"},
+    {"effort": "max", "description": "Maximum thinking (0.99)"},
+)
 _THINKING_ALIASES: dict[str, str] = {
     "none": "none", "off": "none", "no_think": "none", "disabled": "none",
     "disable": "none", "false": "none", "0": "none", "0.0": "none",
@@ -897,6 +906,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             "context_length": info["ctx"],
             "max_context_length": info["ctx"],
             "meta": {"n_ctx": info["ctx"]},
+            "reasoning": True,
+            "thinking": True,
             "architecture": {
                 "input_modalities": ["text", "image"] if info["vision"] else ["text"],
                 "output_modalities": ["text"],
@@ -908,6 +919,14 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "function_calling": True,
                 "structured_outputs": True,
                 "vision": info["vision"],
+                "supports": {
+                    "reasoning_effort": True,
+                    "thinking": True,
+                    "tool_calls": True,
+                    "parallel_tool_calls": True,
+                    "structured_outputs": True,
+                    "vision": info["vision"],
+                },
             },
             "supported_parameters": [
                 "reasoning",
@@ -927,6 +946,8 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 "stop",
                 "seed",
             ],
+            "supported_reasoning_levels": [dict(item) for item in SUPPORTED_REASONING_LEVELS],
+            "reasoning_levels": list(THINKING_LEVELS),
             "reasoning_effort_levels": list(THINKING_LEVELS),
             "default_reasoning_effort": default_eff,
         }
