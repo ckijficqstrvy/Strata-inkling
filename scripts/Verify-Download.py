@@ -14,6 +14,15 @@ import requests
 
 CHUNK_SIZE = 32 * 1024 * 1024  # 32 MiB
 WORKERS = 4
+_TLS = threading.local()
+
+
+def _get_session() -> requests.Session:
+    sess = getattr(_TLS, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        _TLS.session = sess
+    return sess
 
 
 def sha256_file(path: Path) -> str:
@@ -22,6 +31,37 @@ def sha256_file(path: Path) -> str:
         while buf := f.read(16 * 1024 * 1024):
             h.update(buf)
     return h.hexdigest()
+
+
+def sha256_file_and_sections(path: Path, sections: list[tuple[int, int, str]]) -> tuple[str, list[tuple[int, int]]]:
+    """Single-pass SHA-256 of the full file AND every .strata section to avoid reading 10-19 GB twice on repair."""
+    full_h = hashlib.sha256()
+    sec_states = [
+        (idx, off, off + sz, sz, sec_exp, hashlib.sha256())
+        for idx, (off, sz, sec_exp) in enumerate(sections)
+        if sz > 0
+    ]
+    pos = 0
+    with open(path, "rb") as f:
+        while buf := f.read(16 * 1024 * 1024):
+            blen = len(buf)
+            end = pos + blen
+            full_h.update(buf)
+            if sec_states:
+                mv = memoryview(buf)
+                for _, s_off, s_end, _, _, sh in sec_states:
+                    if end <= s_off or pos >= s_end:
+                        continue
+                    ov_s = max(pos, s_off) - pos
+                    ov_e = min(end, s_end) - pos
+                    sh.update(mv[ov_s:ov_e])
+            pos = end
+    bad_ranges: list[tuple[int, int]] = []
+    for idx, s_off, _, sz, sec_exp, sh in sec_states:
+        if sh.hexdigest() != sec_exp:
+            print(f"[REPAIR] Section {idx} mismatched ({sz / 1e6:.1f} MB); scanning chunks...", flush=True)
+            bad_ranges.append((s_off, sz))
+    return full_h.hexdigest(), bad_ranges
 
 
 def parse_strata_sections(path: Path) -> list[tuple[int, int, str]]:
@@ -38,12 +78,13 @@ def parse_strata_sections(path: Path) -> list[tuple[int, int, str]]:
 
 
 def fetch_range(direct_url: str, fallback_url: str, start: int, length: int) -> bytes:
+    sess = _get_session()
     for attempt in range(5):
         try:
             headers = {"Range": f"bytes={start}-{start + length - 1}"}
-            r = requests.get(direct_url, headers=headers, timeout=60)
+            r = sess.get(direct_url, headers=headers, timeout=60)
             if r.status_code in (401, 403):
-                r = requests.get(fallback_url, headers=headers, allow_redirects=True, timeout=60)
+                r = sess.get(fallback_url, headers=headers, allow_redirects=True, timeout=60)
             r.raise_for_status()
             if len(r.content) == length:
                 return r.content
@@ -64,32 +105,15 @@ def verify_or_repair(file_path: Path, url: str, expected_sha: str, expected_size
         print(f"[ERROR] Size mismatch: got {actual_size}, expected {expected_size}", flush=True)
         return False
 
-    print("[VERIFY] Computing full-file SHA-256...", flush=True)
-    got_sha = sha256_file(file_path)
+    print("[VERIFY] Computing single-pass full-file & section SHA-256...", flush=True)
+    sections = parse_strata_sections(file_path)
+    got_sha, bad_ranges = sha256_file_and_sections(file_path, sections)
     if got_sha == expected_sha:
         print(f"[OK] SHA-256 verified: {got_sha}", flush=True)
         return True
 
     print(f"[WARN] SHA-256 mismatch (got {got_sha[:16]}..., expected {expected_sha[:16]}...)", flush=True)
     print("[REPAIR] Starting automatic chunked HTTP-Range verification & self-repair...", flush=True)
-
-    sections = parse_strata_sections(file_path)
-    bad_ranges: list[tuple[int, int]] = []
-    if sections:
-        with open(file_path, "rb") as f:
-            for idx, (off, sz, sec_exp) in enumerate(sections):
-                if sz == 0:
-                    continue
-                f.seek(off)
-                h = hashlib.sha256()
-                rem = sz
-                while rem > 0:
-                    c = f.read(min(16 * 1024 * 1024, rem))
-                    h.update(c)
-                    rem -= len(c)
-                if h.hexdigest() != sec_exp:
-                    print(f"[REPAIR] Section {idx} mismatched ({sz / 1e6:.1f} MB); scanning chunks...", flush=True)
-                    bad_ranges.append((off, sz))
     if not bad_ranges:
         bad_ranges = [(0, expected_size)]
 

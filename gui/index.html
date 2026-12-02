@@ -858,11 +858,11 @@
           </div>
           <div class="field">
             <label for="selContext">最大上下文長度（Context）</label>
-            <select id="selContext">
+            <select id="selContext" onchange="onContextChange()">
               <option value="8192">8K（8,192 tokens · 超省記憶體）</option>
               <option value="16384">16K（16,384 tokens · 24 GB 黃金甜區）</option>
               <option value="32768" selected>32K（32,768 tokens · 推薦預設）</option>
-              <option value="65536">64K（65,536 tokens · 長文件專用）</option>
+              <option value="65536">64K（65,536 tokens · 長文件專用，12 GB 顯卡自動配 k8v4）</option>
             </select>
             <div id="ctxHint" class="field-hint">KV 快取採彈性動態配置，32K 即可穩定 100% 駐留顯存。</div>
           </div>
@@ -880,10 +880,10 @@
             <label for="selChunk">Prefill 分塊大小（Chunk）</label>
             <select id="selChunk">
               <option value="256">256（極省記憶體）</option>
-              <option value="512">512（引擎標準預設）</option>
-              <option value="1024" selected>1024（Apple M5 實測 +7–15% 加速）</option>
+              <option value="512" selected>512（Windows 12 GB 預設 · 引擎標準）</option>
+              <option value="1024">1024（Apple M5 實測 +7–15% 加速）</option>
             </select>
-            <div id="chunkHint" class="field-hint">1024 僅多佔 0.34 GiB 即可讓 8K Prefill 提升 +7%～+15%。</div>
+            <div id="chunkHint" class="field-hint">Windows 12 GB 顯卡維持 512 最省 VRAM；Apple M5 24 GB 自動切換 1024 加速 Prefill。</div>
           </div>
           <div class="field">
             <label for="inpPort">本機服務連接埠（Port）</label>
@@ -1261,6 +1261,37 @@ print(resp.choices[0].message.content)</pre>
     let gwFormInit = false;
     let platformInit = false;
 
+    const GUI_HEADERS = { "X-Inkling-GUI": "1" };
+
+    function escHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function apiFetch(url, opts = {}) {
+      const headers = { ...GUI_HEADERS, ...(opts.headers || {}) };
+      if (opts.body !== undefined && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+      return fetch(url, { ...opts, headers });
+    }
+
+    function onContextChange() {
+      const ctx = parseInt(document.getElementById("selContext").value, 10) || 32768;
+      const hw = currentStatus && currentStatus.hardware;
+      if (hw && !hw.unified_memory && (hw.gpu_vram_gb || 12) <= 12 && ctx >= 65536) {
+        const kvEl = document.getElementById("selKv");
+        if (kvEl && kvEl.value !== "k8v4") {
+          kvEl.value = "k8v4";
+          showToast("12 GB 顯卡選擇 64K 上下文，已自動配對 k8v4 避免 VRAM 溢出掉速");
+        }
+      }
+    }
+
     const PRESETS = {
       zh: "請用繁體中文詳細說明 Mixture of Experts（MoE）與 KV Cache 量化（k8v8）如何讓 26B 模型順暢跑在 12 GB 顯卡上，約 150 字。",
       code: "Write a clean, well-typed Python implementation of an LRU cache using collections.OrderedDict with get, put, and 3 quick assert tests.",
@@ -1353,7 +1384,7 @@ print(resp.choices[0].message.content)`;
 
     async function refreshStatus() {
       try {
-        const r = await fetch("/api/status");
+        const r = await apiFetch("/api/status");
         const st = await r.json();
         currentStatus = st;
         const isMac = !!(st.platform && st.platform.is_mac);
@@ -1417,7 +1448,7 @@ print(resp.choices[0].message.content)`;
             packSel.dataset.sig = sig;
             packSel.innerHTML = st.files.installed_packs.map(p => {
               const label = `${p.pack}（${p.size_gb} GB · ${descMap[p.pack] || p.match_pct}${p.installed ? "" : " · 未安裝"}）`;
-              return `<option value="${p.pack}" ${p.installed ? "" : "disabled"}>${label}</option>`;
+              return `<option value="${escHtml(p.pack)}" ${p.installed ? "" : "disabled"}>${escHtml(label)}</option>`;
             }).join("");
             if (prevVal && [...packSel.options].some(o => o.value === prevVal && !o.disabled)) {
               packSel.value = prevVal;
@@ -1501,13 +1532,13 @@ print(resp.choices[0].message.content)`;
         updateEndpointLabels(st.port, st.files && st.files.model_key);
         if (st.gateway) updateGatewayUI(st.gateway);
 
-        // Warnings
+        // Warnings (XSS-safe text rendering)
         const wStack = document.getElementById("warningStack");
         wStack.innerHTML = "";
         (st.warnings || []).forEach(w => {
           const div = document.createElement("div");
           div.className = "warn-banner";
-          div.innerHTML = `<div style="font-size:17px;">⚠️</div><div><strong>${w.title}</strong>${w.detail}</div>`;
+          div.innerHTML = `<div style="font-size:17px;">⚠️</div><div><strong>${escHtml(w.title)}</strong>${escHtml(w.detail)}</div>`;
           wStack.appendChild(div);
         });
       } catch (e) {
@@ -1529,14 +1560,15 @@ print(resp.choices[0].message.content)`;
       };
       showToast(isMac ? "正在零拷貝載入模型至 Metal 統一記憶體（約 1 秒）..." : "正在啟動模型並載入至 GPU 顯存（約 8.6 秒）...");
       try {
-        const r = await fetch("/api/start", {
+        const r = await apiFetch("/api/start", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body)
         });
         const res = await r.json();
         if (!res.ok) {
           showToast("啟動失敗：" + (res.error || "未知錯誤"));
+        } else if (Array.isArray(res.notes) && res.notes.length > 0) {
+          showToast("已套用 12 GB VRAM 保護：" + res.notes.join("；"));
         }
         await refreshStatus();
       } catch (e) {
@@ -1549,7 +1581,7 @@ print(resp.choices[0].message.content)`;
       const isMac = !!(currentStatus && currentStatus.platform && currentStatus.platform.is_mac);
       showToast(isMac ? "正在停止服務並釋放統一記憶體..." : "正在停止服務並釋放 GPU VRAM...");
       try {
-        const r = await fetch("/api/stop", { method: "POST" });
+        const r = await apiFetch("/api/stop", { method: "POST" });
         const res = await r.json();
         if (res.ok) showToast("服務已安全停止，記憶體與 GPU 資源已釋放。");
         await refreshStatus();
@@ -1559,14 +1591,13 @@ print(resp.choices[0].message.content)`;
     }
 
     async function openChatUI() {
-      await fetch("/api/open_chat", { method: "POST" });
+      await apiFetch("/api/open_chat", { method: "POST" });
       showToast("已在瀏覽器開啟 Strata 網頁聊天室");
     }
 
     async function openFolder(target) {
-      await fetch("/api/open_folder", {
+      await apiFetch("/api/open_folder", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ target })
       });
     }
@@ -1577,9 +1608,8 @@ print(resp.choices[0].message.content)`;
       if (running) {
         stopAlso = confirm("模型目前仍在運行中。\n\n按「確定」：同時停止模型並釋放 12 GB 顯存後關閉控制台。\n按「取消」：僅關閉控制台視窗，保留模型在背景繼續服務。");
       }
-      await fetch("/api/shutdown_gui", {
+      await apiFetch("/api/shutdown_gui", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stop_model: stopAlso })
       });
       window.close();
@@ -1600,6 +1630,15 @@ print(resp.choices[0].message.content)`;
       ["stTtft", "stPrefill", "stDecode", "stTokens"].forEach(id => document.getElementById(id).textContent = "—");
     }
 
+    let _scrollRaf = 0;
+    function scheduleScroll(el) {
+      if (_scrollRaf) return;
+      _scrollRaf = requestAnimationFrame(() => {
+        _scrollRaf = 0;
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+
     async function runLiveTest() {
       const prompt = document.getElementById("promptInput").value.trim();
       if (!prompt) { showToast("請先輸入測試問題"); return; }
@@ -1610,9 +1649,8 @@ print(resp.choices[0].message.content)`;
       ["stTtft", "stPrefill", "stDecode", "stTokens"].forEach(id => document.getElementById(id).textContent = "...");
 
       try {
-        const resp = await fetch("/api/chat_stream", {
+        const resp = await apiFetch("/api/chat_stream", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt,
             reasoning_effort: document.getElementById("playEffort").value,
@@ -1642,25 +1680,26 @@ print(resp.choices[0].message.content)`;
             if (!line.startsWith("data:")) continue;
             const ev = JSON.parse(line.slice(5).trim());
             if (ev.error) {
-              out.textContent += "\n\n❌ 錯誤：" + ev.error;
+              out.insertAdjacentText("beforeend", "\n\n❌ 錯誤：" + ev.error);
+              scheduleScroll(out);
             }
             if (ev.ttft_s !== undefined) {
               document.getElementById("stTtft").textContent = ev.ttft_s + " s";
             }
             if (ev.reasoning_delta) {
               if (!started) { out.textContent = ""; started = true; }
-              if (!inThinking) { out.textContent += "💭 思考過程：\n"; inThinking = true; }
-              out.textContent += ev.reasoning_delta;
-              out.scrollTop = out.scrollHeight;
+              if (!inThinking) { out.insertAdjacentText("beforeend", "💭 思考過程：\n"); inThinking = true; }
+              out.insertAdjacentText("beforeend", ev.reasoning_delta);
+              scheduleScroll(out);
             }
             if (ev.delta) {
               if (!started) { out.textContent = ""; started = true; }
               if (!answered) {
-                if (inThinking) out.textContent += "\n\n💬 回答：\n";
+                if (inThinking) out.insertAdjacentText("beforeend", "\n\n💬 回答：\n");
                 answered = true;
               }
-              out.textContent += ev.delta;
-              out.scrollTop = out.scrollHeight;
+              out.insertAdjacentText("beforeend", ev.delta);
+              scheduleScroll(out);
             }
             if (ev.timings) {
               const tm = ev.timings;
@@ -1688,7 +1727,7 @@ print(resp.choices[0].message.content)`;
 
     async function refreshLogs() {
       try {
-        const r = await fetch(`/api/logs?kind=${currentLogKind}&lines=160`);
+        const r = await apiFetch(`/api/logs?kind=${encodeURIComponent(currentLogKind)}&lines=160`);
         const data = await r.json();
         document.getElementById("logFilePath").textContent = "日誌路徑：" + (data.file || "尚無檔案");
         const box = document.getElementById("logBox");
@@ -1737,11 +1776,34 @@ print(resp.choices[0].message.content)`;
       if (gw.lan_enabled && gw.lan_bases && gw.lan_bases.length > 0) {
         lanBox.style.display = "block";
         document.getElementById("gwLanList").innerHTML = gw.lan_bases
-          .map(u => `<div>OpenAI: <code>${u}/v1</code> &nbsp;|&nbsp; Ollama / Anthropic: <code>${u}</code></div>`).join("");
+          .map(u => `<div>OpenAI: <code>${escHtml(u)}/v1</code> &nbsp;|&nbsp; Ollama / Anthropic: <code>${escHtml(u)}</code></div>`).join("");
       } else {
         lanBox.style.display = "none";
       }
       document.getElementById("gwLanWarn").style.display = (gw.lan_enabled && !gw.api_key_set) ? "flex" : "none";
+
+      // Populate specific interface bind options (including Tailscale 100.x.y.z) for safer remote binding
+      const hostSel = document.getElementById("gwHost");
+      if (hostSel && Array.isArray(gw.lan_ips)) {
+        const ipSig = gw.lan_ips.join(",") + "|" + (gw.host || "127.0.0.1");
+        if (hostSel.dataset.sig !== ipSig) {
+          const prevSel = gwFormInit ? hostSel.value : (gw.host || "127.0.0.1");
+          hostSel.dataset.sig = ipSig;
+          const opts = [
+            `<option value="127.0.0.1">僅本機（127.0.0.1 · 最安全）</option>`,
+          ];
+          gw.lan_ips.forEach(ip => {
+            const isTs = ip.startsWith("100.");
+            const tag = isTs ? `僅限 Tailscale（${ip} · 推薦安全遠端）` : `僅限單一網卡（${ip}）`;
+            opts.push(`<option value="${escHtml(ip)}">${escHtml(tag)}</option>`);
+          });
+          opts.push(`<option value="0.0.0.0">開放全部區網 / Tailscale（0.0.0.0 · 跨電腦連線）</option>`);
+          hostSel.innerHTML = opts.join("");
+          if ([...hostSel.options].some(o => o.value === prevSel)) {
+            hostSel.value = prevSel;
+          }
+        }
+      }
 
       if (!gwFormInit) {
         gwFormInit = true;
@@ -1758,6 +1820,7 @@ print(resp.choices[0].message.content)`;
     }
 
     function collectGatewayForm() {
+      const isMac = !!(currentStatus && currentStatus.platform && currentStatus.platform.is_mac);
       return {
         host: document.getElementById("gwHost").value,
         port: parseInt(document.getElementById("gwPort").value, 10) || 11435,
@@ -1769,8 +1832,8 @@ print(resp.choices[0].message.content)`;
         default_pack: (document.getElementById("selPack") && document.getElementById("selPack").value) || "SQ-10",
         default_mode: selectedMode,
         default_context: parseInt(document.getElementById("selContext").value, 10) || 32768,
-        default_kv: document.getElementById("selKv").value || "fp8",
-        default_chunk: parseInt(document.getElementById("selChunk").value, 10) || 1024,
+        default_kv: document.getElementById("selKv").value || (isMac ? "fp8" : "k8v8"),
+        default_chunk: parseInt(document.getElementById("selChunk").value, 10) || (isMac ? 1024 : 512),
         backend_port: parseInt(document.getElementById("inpPort").value, 10) || 8081
       };
     }
@@ -1778,9 +1841,8 @@ print(resp.choices[0].message.content)`;
     async function applyGatewayThinking() {
       const level = (document.getElementById("gwThinkingLevel") && document.getElementById("gwThinkingLevel").value) || "none";
       const force = !!(document.getElementById("gwForceThinking") && document.getElementById("gwForceThinking").checked);
-      const r = await fetch("/api/gateway/config", {
+      const r = await apiFetch("/api/gateway/config", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ default_reasoning_effort: level, force_reasoning_effort: force })
       });
       const res = await r.json();
@@ -1790,9 +1852,8 @@ print(resp.choices[0].message.content)`;
     }
 
     async function startGateway() {
-      const r = await fetch("/api/gateway/start", {
+      const r = await apiFetch("/api/gateway/start", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(collectGatewayForm())
       });
       const res = await r.json();
@@ -1802,16 +1863,15 @@ print(resp.choices[0].message.content)`;
     }
 
     async function stopGateway() {
-      const r = await fetch("/api/gateway/stop", { method: "POST" });
+      const r = await apiFetch("/api/gateway/stop", { method: "POST" });
       const res = await r.json();
       if (res.ok) showToast("開放 Agent 閘道已關閉");
       await refreshStatus();
     }
 
     async function saveGatewayConfig() {
-      const r = await fetch("/api/gateway/config", {
+      const r = await apiFetch("/api/gateway/config", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(collectGatewayForm())
       });
       const res = await r.json();
@@ -1822,15 +1882,22 @@ print(resp.choices[0].message.content)`;
 
     function genApiKey() {
       const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+      const limit = 248; // 62 * 4, eliminates modulo bias
       let key = "sk-inkling-";
-      for (let i = 0; i < 24; i++) key += chars[Math.floor(Math.random() * chars.length)];
+      const buf = new Uint8Array(64);
+      while (key.length < "sk-inkling-".length + 32) {
+        crypto.getRandomValues(buf);
+        for (let i = 0; i < buf.length && key.length < "sk-inkling-".length + 32; i++) {
+          if (buf[i] < limit) key += chars[buf[i] % 62];
+        }
+      }
       document.getElementById("gwApiKey").value = key;
-      showToast("已產生新 API Key，請記得點「套用設定」");
+      showToast("已使用密碼學安全亂數產生 32 碼 API Key，請記得點「套用設定」");
     }
 
     async function refreshGatewayRequests() {
       try {
-        const r = await fetch("/api/gateway/requests");
+        const r = await apiFetch("/api/gateway/requests");
         const data = await r.json();
         const body = document.getElementById("gwReqBody");
         const list = data.requests || [];
@@ -1843,33 +1910,44 @@ print(resp.choices[0].message.content)`;
           const pLow = (item.protocol || "").toLowerCase();
           const cls = pLow.includes("ollama") ? "ollama" : pLow.includes("anthropic") ? "anthropic" : pLow.includes("system") ? "system" : "";
           const wakeTag = item.auto_woke ? ` <span style="color:#fde68a;font-size:11px;">⚡喚醒</span>` : "";
-          const stCol = item.status >= 200 && item.status < 300 ? "#34d399" : "#fb7185";
-          const thVal = item.thinking || "—";
+          const stNum = Number(item.status) || 0;
+          const stCol = stNum >= 200 && stNum < 300 ? "#34d399" : "#fb7185";
+          const thVal = String(item.thinking || "—");
           const thSrc = srcMap[item.thinking_source || ""] || "";
           const thCol = thVal === "none" || thVal === "—" ? "var(--text-dim)" : "#c4b5fd";
-          const thHtml = `<span style="color:${thCol};font-weight:600;">${thVal}</span>${thSrc ? ` <span style="color:var(--text-dim);font-size:11px;">(${thSrc})</span>` : ""}`;
+          const thHtml = `<span style="color:${thCol};font-weight:600;">${escHtml(thVal)}</span>${thSrc ? ` <span style="color:var(--text-dim);font-size:11px;">(${escHtml(thSrc)})</span>` : ""}`;
           return `<tr>
-            <td>${item.time}</td>
-            <td><span class="proto-badge ${cls}">${item.protocol}</span>${wakeTag}</td>
-            <td><code>${item.path}</code></td>
-            <td>${item.client}</td>
+            <td>${escHtml(item.time)}</td>
+            <td><span class="proto-badge ${cls}">${escHtml(item.protocol)}</span>${wakeTag}</td>
+            <td><code>${escHtml(item.path)}</code></td>
+            <td>${escHtml(item.client)}</td>
             <td>${thHtml}</td>
-            <td style="color:${stCol};font-weight:700;">${item.status}</td>
-            <td>${item.prompt_tok} / ${item.gen_tok}</td>
-            <td style="color:#38bdf8;font-weight:700;">${item.tps ? item.tps + " t/s" : "—"}</td>
-            <td>${item.elapsed_s}s</td>
+            <td style="color:${stCol};font-weight:700;">${escHtml(stNum)}</td>
+            <td>${escHtml(item.prompt_tok)} / ${escHtml(item.gen_tok)}</td>
+            <td style="color:#38bdf8;font-weight:700;">${item.tps ? escHtml(item.tps) + " t/s" : "—"}</td>
+            <td>${escHtml(item.elapsed_s)}s</td>
           </tr>`;
         }).join("");
       } catch (e) {}
     }
 
-    // Initial load & live polling
+    // Initial load & live polling (paused automatically when tab/window is hidden to save CPU & battery)
     refreshStatus();
-    setInterval(refreshStatus, 2000);
     setInterval(() => {
+      if (!document.hidden) refreshStatus();
+    }, 2000);
+    setInterval(() => {
+      if (document.hidden) return;
       if (document.getElementById("tab-logs").classList.contains("active")) refreshLogs();
       if (document.getElementById("tab-gateway").classList.contains("active")) refreshGatewayRequests();
     }, 2500);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        refreshStatus();
+        if (document.getElementById("tab-logs").classList.contains("active")) refreshLogs();
+        if (document.getElementById("tab-gateway").classList.contains("active")) refreshGatewayRequests();
+      }
+    });
   </script>
 </body>
 </html>

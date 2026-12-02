@@ -10,17 +10,19 @@ SIZE = BASE * SCALE
 
 img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
 
-# Smooth deep slate-indigo gradient background
-bg = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-bg_px = bg.load()
-for y in range(SIZE):
-    t = y / (SIZE - 1)
-    for x in range(SIZE):
-        s = x / (SIZE - 1)
+# Smooth deep slate-indigo gradient background (64x64 linear gradient upscaled bilinearly: ~100x faster, identical visual)
+GRAD = 64
+bg_small = Image.new("RGBA", (GRAD, GRAD), (0, 0, 0, 0))
+bg_px = bg_small.load()
+for y in range(GRAD):
+    t = y / (GRAD - 1)
+    for x in range(GRAD):
+        s = x / (GRAD - 1)
         r = int(12 + 28 * (0.35 * s + 0.65 * t))
         g = int(20 + 36 * (0.45 * s + 0.55 * (1 - t)))
         b = int(44 + 74 * (0.55 * s + 0.45 * t))
         bg_px[x, y] = (r, g, b, 255)
+bg = bg_small.resize((SIZE, SIZE), Image.Resampling.BILINEAR)
 
 mask = Image.new("L", (SIZE, SIZE), 0)
 ImageDraw.Draw(mask).rounded_rectangle(

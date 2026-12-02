@@ -17,8 +17,9 @@ gateway-config.json
 *.lnk
 *.app/
 
-# Python & OS artifacts
+# Python, Node & OS artifacts
 __pycache__/
 *.py[cod]
+node_modules/
 .DS_Store
 Thumbs.db

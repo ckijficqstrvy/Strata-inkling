@@ -124,7 +124,6 @@ if [[ ! -x "$ENGINE_BIN" ]]; then
     -o "$ENGINE_TGZ"
   tar -xzf "$ENGINE_TGZ" -C "$ROOT/engine"
   chmod +x "$ENGINE_BIN"
-  xattr -dr com.apple.quarantine "$ROOT/engine" 2>/dev/null || true
 else
   echo "[1/6] strata-inkling (Metal) already installed."
 fi
@@ -143,11 +142,47 @@ else
   echo "[2/6] strata-control already installed."
 fi
 
-# 3. Download tokenizer & config files
-echo "[3/6] Downloading tokenizer & config files..."
-for f in SHA256SUMS.txt chat_template.jinja config.json special_tokens_map.json tokenizer.json tokenizer_config.json; do
+# Cryptographically verify engine Ed25519 signature + full SHA-256 manifest BEFORE removing quarantine
+if [[ -f "$ROOT/engine/engine-component.json" ]]; then
+  echo "  Verifying engine Ed25519 signature & file SHA-256 manifest..."
+  "$PYTHON_BIN" - "$ROOT/control" "$ROOT/engine" <<'PYVERIFY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from strata_control import engine_component as ec
+c = ec.read_manifest(Path(sys.argv[2]), component_id="strata-inkling")
+ec.verify_signature(c, environ={"STRATA_REQUIRE_SIGNED_COMPONENTS": "1"})
+ec.verify(c, full=True)
+print(f"  [OK] Engine Ed25519 signature + full SHA-256 verified ({len(c.files)} files)")
+PYVERIFY
+fi
+xattr -dr com.apple.quarantine "$ROOT/engine" 2>/dev/null || true
+
+# 3. Download & verify tokenizer & config files
+echo "[3/6] Downloading & verifying tokenizer & config files..."
+verify_sha256() {
+  local file="$1" expected="$2"
+  local actual
+  actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "[ERROR] SHA-256 mismatch for $file (got $actual, expected $expected)" >&2
+    exit 1
+  fi
+}
+for pair in \
+  "SHA256SUMS.txt:" \
+  "chat_template.jinja:53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc" \
+  "config.json:a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2" \
+  "special_tokens_map.json:c16f44b3594563d82743ddb0417a2be1bfe3e2000dfad2da4b8f32554593e1a0" \
+  "tokenizer.json:7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6" \
+  "tokenizer_config.json:bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636"; do
+  f="${pair%%:*}"
+  exp="${pair#*:}"
   if [[ ! -f "$MODEL_DIR/$f" ]]; then
     curl -fSL --retry 3 "https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/main/$f" -o "$MODEL_DIR/$f"
+  fi
+  if [[ -n "$exp" ]]; then
+    verify_sha256 "$MODEL_DIR/$f" "$exp"
   fi
 done
 
@@ -182,53 +217,63 @@ fi
 # 5. Build tokenizer pack, icons, tuned macOS Metal configs, and gateway config
 echo "[5/6] Building tokenizer pack, icons & Metal configs..."
 TOK_OUT="$ROOT/packs/$PACK_KEY/tokenizer"
-"$PYTHON_BIN" - <<PY
-import json, sys
+"$PYTHON_BIN" - "$ROOT" "$TOK_OUT" "$LAN_ACCESS" "$GATEWAY_PORT" "$DEFAULT_MODE" "$BACKEND_PORT" "$PACK_KEY" "$MODEL_FILE" "$DEFAULT_DRAFT" <<'PY'
+import json, os, sys
 from pathlib import Path
-root = Path("$ROOT")
+root = Path(sys.argv[1])
+tok_out = Path(sys.argv[2])
+lan_access = int(sys.argv[3])
+gateway_port = int(sys.argv[4])
+default_mode = sys.argv[5]
+backend_port = int(sys.argv[6])
+pack_key = sys.argv[7]
+model_file = sys.argv[8]
+default_draft = sys.argv[9]
+
 sys.path.insert(0, str(root / "control" / "tools"))
 import inkling_tokenizer
 inkling_tokenizer.convert_files(
     root / "models" / "Inkling-2-Mini-Strata" / "tokenizer.json",
     root / "models" / "Inkling-2-Mini-Strata" / "chat_template.jinja",
-    Path("$TOK_OUT"),
+    tok_out,
 )
 gw_path = root / "gateway-config.json"
 if not gw_path.is_file():
     gw_path.write_text(json.dumps({
         "enabled": True,
-        "host": "0.0.0.0" if $LAN_ACCESS == 1 else "127.0.0.1",
-        "port": $GATEWAY_PORT,
+        "host": "0.0.0.0" if lan_access == 1 else "127.0.0.1",
+        "port": gateway_port,
         "api_key": "",
         "auto_wake": True,
         "idle_unload_min": 0,
-        "default_mode": "$DEFAULT_MODE",
+        "default_mode": default_mode,
         "default_context": 32768,
         "default_kv": "fp8",
         "default_chunk": 1024,
-        "backend_port": $BACKEND_PORT,
+        "backend_port": backend_port,
     }, indent=2), encoding="utf-8")
+    os.chmod(gw_path, 0o600)
 # Pre-generate tuned Apple Silicon Metal run config
-run_cfg_path = root / "strata-$PACK_KEY.json"
+run_cfg_path = root / f"strata-{pack_key}.json"
 run_cfg_path.write_text(json.dumps({
     "exe": str(root / "engine" / "strata-inkling"),
     "args": [
-        "--native", "$MODEL_FILE",
+        "--native", model_file,
         "--max-context", "32768",
         "--kv", "fp8",
-        "--draft", "$DEFAULT_DRAFT",
+        "--draft", default_draft,
         "--chunk", "1024",
     ],
     "cwd": str(root / "control"),
-    "tokenizer": "$TOK_OUT",
-    "model_name": "$PACK_KEY",
-    "aliases": ["$PACK_KEY", "inkling-2-mini-sq-15", "inkling-2-mini-sq-10", "inkling-2-mini-sq-20", "inkling-2-mini", "inkling", "strata"],
+    "tokenizer": str(tok_out),
+    "model_name": pack_key,
+    "aliases": list(dict.fromkeys([pack_key, "inkling-2-mini-sq-15", "inkling-2-mini-sq-10", "inkling-2-mini-sq-20", "inkling-2-mini", "inkling", "strata"])),
     "arch": "inkling2_loop",
     "backend": "metal",
-    "log": str(root / "logs" / "strata-$PACK_KEY.log"),
+    "log": str(root / "logs" / f"strata-{pack_key}.log"),
     "lib_dirs": [],
-    "port": $BACKEND_PORT,
-    "drafting": "$DEFAULT_DRAFT",
+    "port": backend_port,
+    "drafting": default_draft,
     "parallel": 1,
     "sampling": {"temperature": 1.0},
     "fit_max_tokens": True,

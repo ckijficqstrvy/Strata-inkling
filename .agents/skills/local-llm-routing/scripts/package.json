@@ -1,0 +1,9 @@
+{
+  "name": "local-llm-routing-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lmstudio/sdk": "^2.1.0"
+  }
+}

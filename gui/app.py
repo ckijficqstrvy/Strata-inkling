@@ -24,7 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 GUI_DIR = ROOT / "gui"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from gateway.gateway import AgentGatewayManager, load_gateway_config, save_gateway_config  # noqa: E402
+from gateway.gateway import (  # noqa: E402
+    AgentGatewayManager,
+    _BackendConnPool,
+    _FastThreadingHTTPServer,
+    load_gateway_config,
+    save_gateway_config,
+)
 try:
     from scripts.patch_inkling_thinking import ensure_patched as ensure_inkling_thinking_patched  # noqa: E402
 except Exception:
@@ -49,10 +55,22 @@ MODELS_DIR = ROOT / "models" / "Inkling-2-Mini-Strata"
 LOGS_DIR = ROOT / "logs"
 STATE_FILE = LOGS_DIR / "server-process.json"
 GUI_STATE_FILE = LOGS_DIR / "gui-process.json"
+GW_CFG_FILE = ROOT / "gateway-config.json"
 
 GUI_HOST = "127.0.0.1"
 GUI_PORT = 8088
 CREATE_NO_WINDOW = 0x08000000 if IS_WIN else 0
+GUI_MAX_BODY_BYTES = 2 * 1024 * 1024
+ALLOWED_GUI_HOSTS = frozenset({
+    f"127.0.0.1:{GUI_PORT}",
+    f"localhost:{GUI_PORT}",
+    "127.0.0.1",
+    "localhost",
+})
+ALLOWED_GUI_ORIGINS = frozenset({
+    f"http://127.0.0.1:{GUI_PORT}",
+    f"http://localhost:{GUI_PORT}",
+})
 
 PACK_CATALOG = {
     "SQ-20": {
@@ -80,15 +98,14 @@ PACK_CATALOG = {
 
 _LOCK = threading.Lock()
 _CONFLICT_CACHE: dict = {"ts": 0.0, "data": [], "refreshing": False}
+_PACKS_CACHE: dict = {"ts": 0.0, "data": None}
+_CFG_DEFAULTS_CACHE: dict = {"sig": None, "data": None}
+_GW_PACK_CACHE: dict = {"mtime": -1, "pack": ""}
+_MODELS_CACHE: dict = {"key": None, "models": []}
+_GUI_POOL = _BackendConnPool(maxsize=4)
 _HW_CACHE: dict | None = None
 _HTTPD_REF: list[ThreadingHTTPServer] = []
 _GATEWAY_REF: list[AgentGatewayManager] = []
-
-
-class _FastThreadingHTTPServer(ThreadingHTTPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-    request_queue_size = 64
 
 
 def _query_metal_workset_gib() -> float | None:
@@ -209,13 +226,19 @@ def _resolve_tokenizer_dir(model_key: str) -> Path:
     return tok_dir
 
 
-def list_installed_packs() -> list[dict]:
-    """Return status of all Inkling-2-Mini quant packs in PACK_CATALOG."""
+def list_installed_packs(max_age_s: float = 10.0) -> list[dict]:
+    """Return status of all Inkling-2-Mini quant packs in PACK_CATALOG (10s TTL cache)."""
+    now = time.monotonic()
+    if _PACKS_CACHE["data"] is not None and (now - _PACKS_CACHE["ts"]) < max_age_s:
+        return _PACKS_CACHE["data"]
     out: list[dict] = []
     for pack_name in ("SQ-10", "SQ-15", "SQ-20"):
         meta = PACK_CATALOG[pack_name]
         fpath = MODELS_DIR / meta["file"]
-        installed = fpath.is_file() and fpath.stat().st_size == meta["bytes"]
+        try:
+            installed = fpath.stat().st_size == meta["bytes"]
+        except OSError:
+            installed = False
         out.append({
             "pack": pack_name,
             "model_key": meta["key"],
@@ -223,16 +246,28 @@ def list_installed_packs() -> list[dict]:
             "match_pct": meta["match_pct"],
             "installed": installed,
         })
+    _PACKS_CACHE["ts"] = now
+    _PACKS_CACHE["data"] = out
     return out
+
+
+def _cached_gateway_default_pack() -> str:
+    if _GATEWAY_REF:
+        return str(_GATEWAY_REF[0].config.get("default_pack") or "").upper()
+    try:
+        mt = GW_CFG_FILE.stat().st_mtime_ns
+    except OSError:
+        return ""
+    if mt != _GW_PACK_CACHE["mtime"]:
+        _GW_PACK_CACHE["mtime"] = mt
+        _GW_PACK_CACHE["pack"] = str(load_gateway_config().get("default_pack") or "").upper()
+    return _GW_PACK_CACHE["pack"]
 
 
 def detect_installed_model(preferred_pack: str | None = None) -> dict:
     """Detect installed Inkling-2-Mini pack (SQ-10 / SQ-15 / SQ-20) and tokenizer directory."""
-    gw_pack = ""
-    if _GATEWAY_REF:
-        gw_pack = str(_GATEWAY_REF[0].config.get("default_pack") or "").upper()
-    else:
-        gw_pack = str(load_gateway_config().get("default_pack") or "").upper()
+    gw_pack = _cached_gateway_default_pack()
+    installed_map = {p["pack"]: p["installed"] for p in list_installed_packs()}
 
     order: list[str] = []
     for cand in (str(preferred_pack or "").upper(), gw_pack, "SQ-10", "SQ-15", "SQ-20"):
@@ -240,9 +275,9 @@ def detect_installed_model(preferred_pack: str | None = None) -> dict:
             order.append(cand)
 
     for pack_name in order:
-        meta = PACK_CATALOG[pack_name]
-        fpath = MODELS_DIR / meta["file"]
-        if fpath.is_file() and fpath.stat().st_size == meta["bytes"]:
+        if installed_map.get(pack_name):
+            meta = PACK_CATALOG[pack_name]
+            fpath = MODELS_DIR / meta["file"]
             return {
                 "pack": pack_name,
                 "model_key": meta["key"],
@@ -307,6 +342,27 @@ def _fetch_json(url: str, timeout: float = 1.2) -> dict | None:
             return json.loads(r.read().decode("utf-8", errors="ignore"))
     except Exception:
         return None
+
+
+def _fetch_backend_json(port: int, path: str, timeout: float = 1.0) -> dict | None:
+    """Fast Keep-Alive loopback JSON fetch to avoid ephemeral TCP socket churn on polling."""
+    conn = None
+    reusable = False
+    try:
+        conn, resp = _GUI_POOL.request(int(port), "GET", path, timeout=timeout)
+        data = resp.read()
+        reusable = not resp.will_close
+        if resp.status == 200:
+            return json.loads(data.decode("utf-8", errors="ignore"))
+    except Exception:
+        pass
+    finally:
+        if conn is not None:
+            if reusable:
+                _GUI_POOL.release(int(port), conn)
+            else:
+                _GUI_POOL.discard(conn)
+    return None
 
 
 def _scan_conflicts_sync(active_port: int) -> list[dict]:
@@ -414,6 +470,24 @@ def _check_conflicts(active_port: int) -> list[dict]:
 def _read_active_config_defaults() -> dict:
     hw = _detect_hardware_static()
     mdl = detect_installed_model()
+    cands = (
+        ROOT / f"strata-{mdl['model_key']}.json",
+        ROOT / "strata-inkling-sq10.json",
+    )
+    target: Path | None = None
+    mtime = -1
+    for cand in cands:
+        try:
+            mt = cand.stat().st_mtime_ns
+            target = cand
+            mtime = mt
+            break
+        except OSError:
+            continue
+    sig = (str(target) if target else "", mtime, mdl["model_key"])
+    if _CFG_DEFAULTS_CACHE["sig"] == sig and _CFG_DEFAULTS_CACHE["data"] is not None:
+        return dict(_CFG_DEFAULTS_CACHE["data"])
+
     out = {
         "mode": hw["recommended_mode"],
         "context": 32768,
@@ -421,28 +495,39 @@ def _read_active_config_defaults() -> dict:
         "chunk": hw.get("default_chunk", 512),
         "port": 8081,
     }
-    for cand in (
-        ROOT / f"strata-{mdl['model_key']}.json",
-        ROOT / "strata-inkling-sq10.json",
-    ):
-        if cand.is_file():
-            try:
-                cfg = json.loads(cand.read_text(encoding="utf-8-sig"))
-                args = cfg.get("args") or []
-                if "--max-context" in args:
-                    out["context"] = int(args[args.index("--max-context") + 1])
-                if "--kv" in args:
-                    out["kv"] = str(args[args.index("--kv") + 1])
-                if "--chunk" in args:
-                    out["chunk"] = int(args[args.index("--chunk") + 1])
-                if "--draft" in args:
-                    out["mode"] = "dspark" if str(args[args.index("--draft") + 1]) == "dspark" else "fast"
-                if cfg.get("port"):
-                    out["port"] = int(cfg["port"])
-                break
-            except Exception:
-                pass
+    if target is not None:
+        try:
+            cfg = json.loads(target.read_text(encoding="utf-8-sig"))
+            args = cfg.get("args") or []
+            if "--max-context" in args:
+                out["context"] = int(args[args.index("--max-context") + 1])
+            if "--kv" in args:
+                out["kv"] = str(args[args.index("--kv") + 1])
+            if "--chunk" in args:
+                out["chunk"] = int(args[args.index("--chunk") + 1])
+            if "--draft" in args:
+                out["mode"] = "dspark" if str(args[args.index("--draft") + 1]) == "dspark" else "fast"
+            if cfg.get("port"):
+                out["port"] = int(cfg["port"])
+        except Exception:
+            pass
+    _CFG_DEFAULTS_CACHE["sig"] = sig
+    _CFG_DEFAULTS_CACHE["data"] = dict(out)
     return out
+
+
+def _get_cached_models(pid: int | None, port: int) -> list[str]:
+    key = (pid or 0, port)
+    if _MODELS_CACHE["key"] == key and _MODELS_CACHE["models"]:
+        return list(_MODELS_CACHE["models"])
+    mdata = _fetch_backend_json(port, "/v1/models", timeout=1.0)
+    if mdata and isinstance(mdata.get("data"), list):
+        models = [m.get("id", "") for m in mdata["data"] if m.get("id")]
+        if models:
+            _MODELS_CACHE["key"] = key
+            _MODELS_CACHE["models"] = models
+        return models
+    return []
 
 
 def get_status() -> dict:
@@ -465,21 +550,20 @@ def get_status() -> dict:
             uptime_s = max(0.0, time.time() - proc.create_time())
         except Exception:
             uptime_s = 0.0
-        health = _fetch_json(f"http://127.0.0.1:{port}/health", timeout=1.0)
+        health = _fetch_backend_json(port, "/health", timeout=0.9)
         if health and health.get("status") == "ok" and health.get("loaded", True):
             state_str = "running"
-            mdata = _fetch_json(f"http://127.0.0.1:{port}/v1/models", timeout=1.0)
-            if mdata and isinstance(mdata.get("data"), list):
-                models = [m.get("id", "") for m in mdata["data"] if m.get("id")]
+            models = _get_cached_models(proc.pid, port)
         else:
             state_str = "starting"
     elif _port_open(port):
-        health = _fetch_json(f"http://127.0.0.1:{port}/health", timeout=1.0)
+        health = _fetch_backend_json(port, "/health", timeout=0.9)
         if health and health.get("service") == "strata":
             state_str = "running" if health.get("loaded", True) else "starting"
-            mdata = _fetch_json(f"http://127.0.0.1:{port}/v1/models", timeout=1.0)
-            if mdata and isinstance(mdata.get("data"), list):
-                models = [m.get("id", "") for m in mdata["data"] if m.get("id")]
+            models = _get_cached_models(None, port)
+    else:
+        _MODELS_CACHE["key"] = None
+        _MODELS_CACHE["models"] = []
 
     vm = psutil.virtual_memory()
     disk = shutil.disk_usage(str(ROOT))
@@ -544,6 +628,37 @@ def get_status() -> dict:
     }
 
 
+def _verify_engine_integrity() -> str | None:
+    """Verify Ed25519 signature and entrypoint SHA-256 of engine/engine-component.json before starting."""
+    manifest = ROOT / "engine" / "engine-component.json"
+    if not manifest.is_file():
+        return None
+    try:
+        if str(CONTROL_DIR) not in sys.path:
+            sys.path.insert(0, str(CONTROL_DIR))
+        from strata_control import engine_component as ec
+        comp = ec.read_manifest(ROOT / "engine", component_id="strata-inkling")
+        ec.verify_signature(comp, environ={"STRATA_REQUIRE_SIGNED_COMPONENTS": "1"})
+        ec.verify(comp, full=False)
+        return None
+    except Exception as exc:
+        return f"引擎簽章或檔案完整性驗證失敗：{exc}"
+
+
+def _prune_old_logs(keep: int = 16) -> None:
+    """Keep only the newest `keep` server stdout/stderr log files to prevent unbounded disk growth."""
+    for pat in ("server-*.out.log", "server-*.err.log"):
+        try:
+            files = sorted(LOGS_DIR.glob(pat), key=lambda p: p.stat().st_mtime, reverse=True)
+            for old in files[keep:]:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+
 def start_model(params: dict) -> dict:
     with _LOCK:
         _, existing = _find_alive_server()
@@ -572,6 +687,16 @@ def start_model(params: dict) -> dict:
             chunk = int(hw.get("default_chunk", 512))
         if chunk not in (256, 512, 1024):
             chunk = int(hw.get("default_chunk", 512))
+        tuning_notes: list[str] = []
+        if not IS_MAC and int(hw.get("gpu_vram_gb") or 12) <= 12:
+            # 12 GB discrete GPUs: chunk=1024 adds ~340 MiB scratch and 64K+ context with 8-bit V cache
+            # spills into WDDM shared memory (observed 25 -> 17.5 tok/s). Keep everything 100% in VRAM.
+            if chunk > 512:
+                chunk = 512
+                tuning_notes.append("chunk 已自動調整為 512（12 GB 顯卡避免額外 340 MiB 緩衝）")
+            if context >= 65536 and kv in ("k8v8", "fp8", "fp16"):
+                kv = "k8v4"
+                tuning_notes.append("64K 以上上下文已自動改用 k8v4（V 快取減半，維持 100% VRAM 駐留）")
         try:
             port = int(params.get("port") or 8081)
         except (TypeError, ValueError):
@@ -584,6 +709,10 @@ def start_model(params: dict) -> dict:
         if not mdl["ok"] or (req_pack and mdl["pack"] != req_pack) or not ENGINE_EXE.is_file():
             hint = f"./install-mac.sh --pack {req_pack or mdl['pack']}" if IS_MAC else "Install.cmd"
             return {"ok": False, "error": f"找不到模型檔（{req_pack or mdl['pack']}）或引擎執行檔，請先執行 {hint}。"}
+
+        eng_err = _verify_engine_integrity()
+        if eng_err:
+            return {"ok": False, "error": eng_err}
 
         # Persist selected pack as default for GUI & Gateway auto-wake
         if _GATEWAY_REF:
@@ -598,6 +727,7 @@ def start_model(params: dict) -> dict:
                 print(f"[gui] warning: could not apply Inkling thinking patch: {e}", file=sys.stderr)
 
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        _prune_old_logs(keep=16)
         draft_arg = "dspark" if mode == "dspark" else "off"
         suffix = "-dspark" if mode == "dspark" else ""
         cfg_file = ROOT / f"strata-{mdl['model_key']}{suffix}.json"
@@ -634,7 +764,7 @@ def start_model(params: dict) -> dict:
             "cwd": str(CONTROL_DIR),
             "tokenizer": str(mdl["tokenizer_dir"]),
             "model_name": mdl["model_key"],
-            "aliases": [mdl["model_key"], "inkling-2-mini-sq-10", "inkling-2-mini-sq-15", "inkling-2-mini-sq-20", "inkling-2-mini", "inkling", "strata"],
+            "aliases": list(dict.fromkeys([mdl["model_key"], "inkling-2-mini-sq-10", "inkling-2-mini-sq-15", "inkling-2-mini-sq-20", "inkling-2-mini", "inkling", "strata"])),
             "arch": "inkling2_loop",
             "backend": hw["backend"],
             "log": str(engine_log),
@@ -715,7 +845,9 @@ def start_model(params: dict) -> dict:
         })
         if _GATEWAY_REF:
             _GATEWAY_REF[0].invalidate_cache()
-        return {"ok": True, "pid": proc.pid, "status": get_status()}
+        _MODELS_CACHE["key"] = None
+        _CFG_DEFAULTS_CACHE["sig"] = None
+        return {"ok": True, "pid": proc.pid, "notes": tuning_notes, "status": get_status()}
 
 
 def stop_model() -> dict:
@@ -766,6 +898,35 @@ def stop_model() -> dict:
         return {"ok": True, "killed": sorted(set(killed)), "status": get_status()}
 
 
+def _tail_lines(path: Path, max_lines: int, max_bytes: int = 256 * 1024) -> list[str]:
+    """Read only the last max_bytes of a log file (O(1) w.r.t. file size) and return its last lines."""
+    try:
+        size = path.stat().st_size
+        with open(path, "rb") as f:
+            start = max(0, size - max_bytes)
+            f.seek(start)
+            data = f.read()
+        if start > 0:
+            nl = data.find(b"\n")
+            data = data[nl + 1:] if nl != -1 else data
+        return data.decode("utf-8", errors="ignore").splitlines()[-max_lines:]
+    except OSError:
+        return []
+
+
+def _newest(pattern: str) -> Path | None:
+    best: Path | None = None
+    best_mt = -1.0
+    for p in LOGS_DIR.glob(pattern):
+        try:
+            mt = p.stat().st_mtime
+        except OSError:
+            continue
+        if mt > best_mt:
+            best, best_mt = p, mt
+    return best
+
+
 def read_logs(kind: str = "engine", max_lines: int = 120) -> dict:
     st = _read_state() or {}
     if kind == "server":
@@ -774,44 +935,39 @@ def read_logs(kind: str = "engine", max_lines: int = 120) -> dict:
         out_p = Path(out_cand) if (out_cand and Path(out_cand).is_file()) else None
         err_p = Path(err_cand) if (err_cand and Path(err_cand).is_file()) else None
         if not out_p:
-            outs = sorted(LOGS_DIR.glob("server-*.out.log"), key=lambda p: p.stat().st_mtime, reverse=True)
-            out_p = outs[0] if outs else None
+            out_p = _newest("server-*.out.log")
         if not err_p:
-            errs = sorted(LOGS_DIR.glob("server-*.err.log"), key=lambda p: p.stat().st_mtime, reverse=True)
-            err_p = errs[0] if errs else None
-        parts: list[str] = []
+            err_p = _newest("server-*.err.log")
+        lines: list[str] = []
         shown_file = str(out_p or err_p) if (out_p or err_p) else None
         if out_p and out_p.is_file():
-            txt = out_p.read_text(encoding="utf-8", errors="ignore").strip()
-            if txt:
-                parts.append(txt)
+            lines.extend(ln for ln in _tail_lines(out_p, max_lines))
         if err_p and err_p.is_file():
-            err_txt = err_p.read_text(encoding="utf-8", errors="ignore").strip()
-            if err_txt:
-                parts.append("--- STDERR ---\n" + err_txt)
-        if not parts:
+            err_lines = _tail_lines(err_p, max_lines)
+            if any(ln.strip() for ln in err_lines):
+                lines.append("--- STDERR ---")
+                lines.extend(err_lines)
+        if not any(ln.strip() for ln in lines):
             return {"ok": True, "file": shown_file, "content": "（目前尚無伺服器日誌紀錄，啟動模型後會自動顯示即時日誌）"}
-        lines = "\n".join(parts).splitlines()
         return {"ok": True, "file": shown_file, "content": "\n".join(lines[-max_lines:])}
 
     cand = st.get("engine_log")
     if cand and Path(cand).is_file():
         path: Path | None = Path(cand)
     else:
-        files = sorted(LOGS_DIR.glob("strata-inkling-*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
-        path = files[0] if files else None
+        path = _newest("strata-inkling-*.log")
 
     if not path or not path.is_file():
         return {"ok": True, "file": None, "content": "（目前尚無引擎日誌紀錄，啟動模型後會自動顯示即時日誌）"}
     try:
-        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        return {"ok": True, "file": str(path), "content": "\n".join(lines[-max_lines:])}
+        return {"ok": True, "file": str(path), "content": "\n".join(_tail_lines(path, max_lines))}
     except Exception as e:
         return {"ok": False, "file": str(path), "content": f"讀取日誌失敗：{e}"}
 
 
 class GuiHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 30
 
     def setup(self) -> None:
         super().setup()
@@ -823,12 +979,19 @@ class GuiHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         return
 
+    def _security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
     def _send_json(self, obj: dict, status: int = 200) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -841,18 +1004,61 @@ class GuiHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self._security_headers()
+        if content_type.startswith("text/html"):
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            )
         self.end_headers()
         self.wfile.write(data)
 
+    def _host_ok(self) -> bool:
+        """Defend against DNS rebinding: only accept requests addressed to the loopback console host."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in ALLOWED_GUI_HOSTS
+
+    def _origin_ok(self) -> bool:
+        """CSRF defense for state-changing requests: require same-origin + custom header + JSON content type.
+        A custom header forces a CORS preflight, which this server never approves for foreign origins."""
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin and origin not in ALLOWED_GUI_ORIGINS:
+            return False
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            return False
+        if self.headers.get("X-Inkling-GUI") != "1":
+            return False
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if self.command == "POST" and ctype and ctype != "application/json":
+            return False
+        return True
+
     def _read_body_json(self) -> dict:
-        length = int(self.headers.get("Content-Length") or "0")
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length < 0 or length > GUI_MAX_BODY_BYTES:
+            self.close_connection = True
+            return {}
         raw = self.rfile.read(length) if length > 0 else b"{}"
         try:
-            return json.loads(raw.decode("utf-8"))
+            obj = json.loads(raw.decode("utf-8"))
+            return obj if isinstance(obj, dict) else {}
         except Exception:
             return {}
 
+    def do_OPTIONS(self) -> None:
+        # Never approve cross-origin preflights.
+        self.send_response(HTTPStatus.FORBIDDEN)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self) -> None:
+        if not self._host_ok():
+            return self._send_json({"ok": False, "error": "forbidden host"}, status=403)
         parsed = urllib.parse.urlparse(self.path)
         p = parsed.path
         if p in ("/", "/index.html"):
@@ -863,6 +1069,9 @@ class GuiHandler(BaseHTTPRequestHandler):
             return self._send_file(GUI_DIR / "inkling.ico", "image/x-icon")
         if p == "/api/ping":
             return self._send_json({"ok": True, "app": "strata-inkling-gui", "pid": os.getpid()})
+        # Sensitive read endpoints (API key, logs, request history) also require the GUI header.
+        if p.startswith("/api/") and self.headers.get("X-Inkling-GUI") != "1":
+            return self._send_json({"ok": False, "error": "forbidden"}, status=403)
         if p == "/api/status":
             return self._send_json(get_status())
         if p == "/api/gateway/status":
@@ -872,11 +1081,18 @@ class GuiHandler(BaseHTTPRequestHandler):
         if p == "/api/logs":
             qs = urllib.parse.parse_qs(parsed.query)
             kind = (qs.get("kind") or ["engine"])[0]
-            lines = int((qs.get("lines") or ["120"])[0])
+            kind = kind if kind in ("engine", "server") else "engine"
+            try:
+                lines = int((qs.get("lines") or ["120"])[0])
+            except ValueError:
+                lines = 120
             return self._send_json(read_logs(kind, min(max(lines, 20), 500)))
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        if not self._host_ok() or not self._origin_ok():
+            self.close_connection = True
+            return self._send_json({"ok": False, "error": "forbidden (cross-site request blocked)"}, status=403)
         parsed = urllib.parse.urlparse(self.path)
         p = parsed.path
         if p == "/api/start":
@@ -939,8 +1155,16 @@ class GuiHandler(BaseHTTPRequestHandler):
         if not prompt:
             return self._send_json({"ok": False, "error": "請輸入測試問題。"}, status=400)
 
-        max_tokens = min(max(int(body.get("max_tokens") or 512), 16), 4096)
-        temperature = float(body.get("temperature") if body.get("temperature") is not None else 1.0)
+        try:
+            max_tokens = min(max(int(body.get("max_tokens") or 512), 16), 4096)
+        except (TypeError, ValueError):
+            max_tokens = 512
+        try:
+            temperature = float(body.get("temperature") if body.get("temperature") is not None else 1.0)
+        except (TypeError, ValueError):
+            temperature = 1.0
+        temperature = min(max(temperature, 0.0), 2.0)
+        prompt = prompt[:200_000]
         effort = str(body.get("reasoning_effort") or "none").strip().lower()
         if effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
             effort = "none"
@@ -1034,6 +1258,12 @@ def open_app_window(url: str) -> None:
                         "--window-size=1260,860",
                         "--no-first-run",
                         "--no-default-browser-check",
+                        # Lightweight console: render on CPU so Chromium's GPU process does not
+                        # take 150-300 MB of dedicated VRAM away from the 12 GB model budget.
+                        "--disable-gpu",
+                        "--disable-gpu-compositing",
+                        "--disable-extensions",
+                        "--disable-background-networking",
                     ],
                     creationflags=CREATE_NO_WINDOW,
                 )

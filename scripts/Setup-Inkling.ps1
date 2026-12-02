@@ -96,13 +96,30 @@ $dirs = @(
 foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 
 # 3. Download & extract strata-inkling engine
+$knownArchiveSha = @{
+    'strata-inkling-0.1.66-windows-x86_64-hip-rdna2.tar.gz' = 'a0b0c9a832aaa7f111ce5732cd2e965fabe921d2cea1efc770a27e16c6cf3df0'
+    'strata-control-0.1.66-windows-x86_64.zip'              = '2130761067a1c83a6066027866d1dde087402a820859e4008b113a3e5f758122'
+}
+function Assert-FileSha256([string]$FilePath, [string]$ExpectedSha, [string]$Label) {
+    if (-not $ExpectedSha) { return }
+    $actual = (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $ExpectedSha.ToLowerInvariant()) {
+        throw "SHA-256 verification failed for $Label ($FilePath): got $actual, expected $ExpectedSha"
+    }
+    Write-Host "  [OK] SHA-256 verified: $Label" -ForegroundColor DarkGreen
+}
+
 $engineExe = Join-Path $root 'engine\strata-inkling.exe'
-$engineArchive = Join-Path $root "downloads\strata-inkling-$EngineVersion-windows-x86_64-$EngineFlavor.tar.gz"
+$engineArchiveName = "strata-inkling-$EngineVersion-windows-x86_64-$EngineFlavor.tar.gz"
+$engineArchive = Join-Path $root "downloads\$engineArchiveName"
 if (!(Test-Path $engineExe)) {
     Write-Host "[1/6] Downloading strata-inkling ($EngineFlavor)..." -ForegroundColor Yellow
-    $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/strata-inkling-$EngineVersion-windows-x86_64-$EngineFlavor.tar.gz"
+    $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/$engineArchiveName"
     & curl.exe -fSL -C - --retry 5 --connect-timeout 30 $url -o $engineArchive
     if ($LASTEXITCODE -ne 0) { throw "Failed to download strata-inkling engine." }
+    if ($knownArchiveSha.ContainsKey($engineArchiveName)) {
+        Assert-FileSha256 $engineArchive $knownArchiveSha[$engineArchiveName] $engineArchiveName
+    }
     & tar.exe -xzf $engineArchive -C (Join-Path $root 'engine')
 } else {
     Write-Host "[1/6] strata-inkling.exe already installed." -ForegroundColor Green
@@ -111,15 +128,27 @@ if (!(Test-Path $engineExe)) {
 # 4. Download & extract strata-control (bundled Python 3.12 + serve/server.py)
 $python = Join-Path $root 'control\python\python.exe'
 $pythonw = Join-Path $root 'control\python\pythonw.exe'
-$controlArchive = Join-Path $root "downloads\strata-control-$EngineVersion-windows-x86_64.zip"
+$controlArchiveName = "strata-control-$EngineVersion-windows-x86_64.zip"
+$controlArchive = Join-Path $root "downloads\$controlArchiveName"
 if (!(Test-Path $python)) {
     Write-Host "[2/6] Downloading strata-control (with bundled Python 3.12)..." -ForegroundColor Yellow
-    $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/strata-control-$EngineVersion-windows-x86_64.zip"
+    $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/$controlArchiveName"
     & curl.exe -fSL -C - --retry 5 --connect-timeout 30 $url -o $controlArchive
     if ($LASTEXITCODE -ne 0) { throw "Failed to download strata-control." }
+    if ($knownArchiveSha.ContainsKey($controlArchiveName)) {
+        Assert-FileSha256 $controlArchive $knownArchiveSha[$controlArchiveName] $controlArchiveName
+    }
     & tar.exe -xf $controlArchive -C (Join-Path $root 'control')
 } else {
     Write-Host "[2/6] strata-control already installed." -ForegroundColor Green
+}
+
+# Cryptographically verify extracted engine Ed25519 signature & full SHA-256 manifest (covers all GPU flavors)
+$engManifest = Join-Path $root 'engine\engine-component.json'
+if ((Test-Path $python) -and (Test-Path $engManifest)) {
+    Write-Host "  Verifying engine Ed25519 signature & file SHA-256 manifest..." -ForegroundColor DarkCyan
+    & $python -c "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from strata_control import engine_component as ec; c = ec.read_manifest(Path(sys.argv[2]), component_id='strata-inkling'); ec.verify_signature(c, environ={'STRATA_REQUIRE_SIGNED_COMPONENTS': '1'}); ec.verify(c, full=True); print('  [OK] Engine Ed25519 signature + full SHA-256 verified (' + str(len(c.files)) + ' files)')" (Join-Path $root 'control') (Join-Path $root 'engine')
+    if ($LASTEXITCODE -ne 0) { throw "Engine Ed25519 signature or SHA-256 manifest verification failed!" }
 }
 
 # 5. Download tokenizer + model pack + verify/self-repair SHA-256
@@ -127,11 +156,21 @@ $modelDir = Join-Path $root 'models\Inkling-2-Mini-Strata'
 $modelFile = Join-Path $modelDir $packMeta.file
 $modelUrl = "https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/main/$($packMeta.file)"
 
-Write-Host "[3/6] Downloading tokenizer & config files..." -ForegroundColor Yellow
+$tokFileSha = @{
+    'chat_template.jinja'     = '53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc'
+    'config.json'             = 'a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2'
+    'special_tokens_map.json' = 'c16f44b3594563d82743ddb0417a2be1bfe3e2000dfad2da4b8f32554593e1a0'
+    'tokenizer.json'          = '7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6'
+    'tokenizer_config.json'   = 'bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636'
+}
+Write-Host "[3/6] Downloading & verifying tokenizer & config files..." -ForegroundColor Yellow
 foreach ($f in @('SHA256SUMS.txt', 'chat_template.jinja', 'config.json', 'special_tokens_map.json', 'tokenizer.json', 'tokenizer_config.json')) {
     $dst = Join-Path $modelDir $f
     if (!(Test-Path $dst)) {
         & curl.exe -fSL --retry 3 "https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/main/$f" -o $dst
+    }
+    if ($tokFileSha.ContainsKey($f)) {
+        Assert-FileSha256 $dst $tokFileSha[$f] $f
     }
 }
 
@@ -164,7 +203,7 @@ if (-not $SkipModelDownload) {
 # 6. Build tokenizer pack, icons, tuned configs, gateway config, and zero-console shortcut
 Write-Host "[5/6] Building tokenizer pack, icons & tuned configs..." -ForegroundColor Yellow
 $tokOut = Join-Path $root 'packs\inkling-2-mini-sq-10\tokenizer'
-& $python -c "import sys; sys.path.insert(0, r'$root\control\tools'); import inkling_tokenizer; from pathlib import Path; inkling_tokenizer.convert_files(Path(r'$modelDir\tokenizer.json'), Path(r'$modelDir\chat_template.jinja'), Path(r'$tokOut'))"
+& $python -c "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import inkling_tokenizer; inkling_tokenizer.convert_files(Path(sys.argv[2]) / 'tokenizer.json', Path(sys.argv[2]) / 'chat_template.jinja', Path(sys.argv[3]))" (Join-Path $root 'control\tools') $modelDir $tokOut
 if (Test-Path (Join-Path $root 'gui\make_icon.py')) {
     & $python (Join-Path $root 'gui\make_icon.py')
 }
