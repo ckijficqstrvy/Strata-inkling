@@ -3,23 +3,18 @@
 
 Inkling-2-Mini's `chat_template.jinja` natively supports `reasoning_effort`
 (`none`=0, `minimal`=0.1, `low`=0.2, `medium`=0.7, `high`=0.9, `xhigh`/`max`=0.99
-plus `<|content_thinking|>...<|end_message|>`), but upstream Strata 0.2.20 locks
-`inkling_dialect` / `server.py` / `frontend.py` to thinking-off only.
+plus `<|content_thinking|>...<|end_message|>`).
 
-Design (v2):
-- API / Agent requests that omit `reasoning_effort` / `thinking` / `enable_thinking`
-  default to `"none"` (`Thinking effort level: 0`), preventing short `max_tokens`
-  clients (Ollama, Anthropic, `Check-Inkling.py`, tool helpers) from burning their
-  entire output budget inside hidden reasoning and returning empty answers.
-- Explicit requests (`reasoning_effort: low|medium|high|...`, Strata Web Chat
-  Settings `Off / Low / Medium / High`, `POST /settings` shared defaults,
-  `chat_template_kwargs.enable_thinking=true`, Anthropic `thinking.type="enabled"` /
-  `budget_tokens` / `output_config.effort`, and GUI quick-test selector) activate
-  Inkling-2-Mini's native thinking channel cleanly.
-
-Because `control/` is downloaded at install time and gitignored, this script applies
-idempotent patches directly to `control/serve/`, supporting both fresh upstream
-Strata 0.2.20 and upgrading existing v1-patched installations seamlessly.
+Design (v3 + Strata 0.2.22+/0.1.72 native auto-detection):
+- On Strata 0.2.22+ (`control 0.1.69`–`0.1.72` / `v0.2.24`), upstream `inkling_dialect.py`
+  natively unlocks all 7 Inkling thinking levels via `STRATA_INKLING_EFFORT` (#7035, #7241).
+  This script detects native upstream support (`native_upstream`) and exits cleanly without
+  modifying upstream files, while `gui/app.py` and the installers set `STRATA_INKLING_EFFORT=none`.
+- On legacy Strata 0.2.20 (`0.1.66`), where upstream locked Inkling to thinking-off only,
+  this script applies idempotent v3 patches to `control/serve/` so unspecified API requests
+  default to `"none"` (`Thinking effort level: 0`) while explicit `reasoning_effort` /
+  `thinking_level` / `enable_thinking` / Anthropic `thinking` / `output_config.effort`
+  activate Inkling-2-Mini's native thinking channel cleanly.
 """
 from __future__ import annotations
 
@@ -617,10 +612,30 @@ def _patch_server(serve_dir: Path) -> str:
     return _patch_file(path, marker, replacements)
 
 
+def _is_native_upstream_thinking(serve_dir: Path) -> bool:
+    """Strata 0.2.22+ (engine/control 0.1.69+) natively supports Inkling-2-Mini thinking levels
+    via `STRATA_INKLING_EFFORT` and upstream `inkling_dialect.py` (#7035, #7241)."""
+    dialect = serve_dir / "inkling_dialect.py"
+    if not dialect.is_file():
+        return False
+    try:
+        src = dialect.read_text(encoding="utf-8", errors="ignore")
+        return "STRATA_INKLING_EFFORT" in src and "EFFORT_LEVEL" in src
+    except OSError:
+        return False
+
+
 def ensure_patched(control_dir: Path | str | None = None) -> dict[str, str]:
     """Ensure `control/serve/` is patched to unlock Inkling-2-Mini native thinking levels."""
     base = Path(control_dir) if control_dir is not None else DEFAULT_CONTROL_DIR
     serve_dir = base / "serve"
+    if _is_native_upstream_thinking(serve_dir):
+        return {
+            "inkling_dialect.py": "native_upstream",
+            "frontend.py": "native_upstream",
+            "http_api.py": "native_upstream",
+            "server.py": "native_upstream",
+        }
     return {
         "inkling_dialect.py": _patch_inkling_dialect(serve_dir),
         "frontend.py": _patch_frontend(serve_dir),

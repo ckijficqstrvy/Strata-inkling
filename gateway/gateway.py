@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import collections
+import concurrent.futures
 import datetime
+import email.utils
 import hmac
 import http.client
 import ipaddress
@@ -59,7 +61,7 @@ DEFAULT_GATEWAY_CONFIG = {
     "default_pack": "SQ-10",
     "default_mode": _mac_default_mode(),
     "default_context": 32768,
-    "default_kv": "fp8" if sys.platform == "darwin" else "k8v8",
+    "default_kv": "fp16" if sys.platform == "darwin" else "k8v8",
     "default_chunk": 1024 if sys.platform == "darwin" else 512,
     "backend_port": 8081,
 }
@@ -370,6 +372,47 @@ def _normalize_bind_host(raw_host: str | None) -> str:
     return "127.0.0.1"
 
 
+_VISION_NEEDLES = (b"image_url", b"input_image", b'"images"', b'"source"', b"\\u")
+_COMPACT_SEPS = (",", ":")
+_OLLAMA_ROOT_BYTES = b"Ollama is running"
+_API_VERSION_BYTES = b'{"version":"0.6.8-strata-inkling"}'
+_CORS_HEADERS_BLOCK = (
+    b"Access-Control-Allow-Origin: *\r\n"
+    b"Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n"
+    b"Access-Control-Allow-Headers: Authorization, Content-Type, x-api-key, api-key, anthropic-version, anthropic-beta, x-thinking-level, x-reasoning-effort\r\n"
+    b"Access-Control-Max-Age: 86400\r\n"
+)
+_HTTP_DATE_CACHE: tuple[int, bytes] = (0, b"")
+
+
+def _fast_http_date() -> bytes:
+    sec = int(time.time())
+    c_sec, c_val = _HTTP_DATE_CACHE
+    if sec != c_sec:
+        c_val = email.utils.formatdate(sec, usegmt=True).encode("ascii")
+        globals()["_HTTP_DATE_CACHE"] = (sec, c_val)
+    return c_val
+
+
+def _raw_may_contain_vision(raw: bytes) -> bool:
+    """C-speed pre-check: skip deep recursive dict walk when payload cannot contain any vision/image keys."""
+    for needle in _VISION_NEEDLES:
+        if needle in raw:
+            return True
+    return False
+
+
+def _splice_stream_options(raw: bytes) -> bytes | None:
+    """Zero-re-serialization splice of stream_options.include_usage into an unmodified JSON object."""
+    trimmed = raw.rstrip()
+    if len(trimmed) < 4 or not trimmed.endswith(b"}"):
+        return None
+    inner = trimmed[:-1].rstrip()
+    if not inner or inner.endswith((b"{", b",")):
+        return None
+    return inner + b',"stream_options":{"include_usage":true}}'
+
+
 def _sanitize_vision_sources(obj, _depth: int = 0) -> str | None:
     """Block local file path disclosure and SSRF in multimodal image fields on the external gateway.
     Returns an error string if an unsafe image source is detected, or None if clean."""
@@ -424,17 +467,20 @@ class _FastThreadingHTTPServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._conn_sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+        self._executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=MAX_CONCURRENT_REQUESTS,
+            thread_name_prefix="FastHTTP",
+        )
 
     def process_request(self, request, client_address) -> None:
         if not self._conn_sem.acquire(timeout=5.0):
             self.close_request(request)
             return
-        t = threading.Thread(
-            target=self._process_request_guarded,
-            args=(request, client_address),
-            daemon=True,
-        )
-        t.start()
+        try:
+            self._executor.submit(self._process_request_guarded, request, client_address)
+        except RuntimeError:
+            self._conn_sem.release()
+            self.close_request(request)
 
     def _process_request_guarded(self, request, client_address) -> None:
         try:
@@ -442,16 +488,23 @@ class _FastThreadingHTTPServer(ThreadingHTTPServer):
         finally:
             self._conn_sem.release()
 
+    def server_close(self) -> None:
+        try:
+            self._executor.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+        super().server_close()
+
 
 class _BackendConnPool:
     """Thread-safe HTTP/1.1 Keep-Alive connection pool to loopback Strata backend with TCP_NODELAY."""
 
     def __init__(self, maxsize: int = 16) -> None:
         self._lock = threading.Lock()
-        self._pools: dict[int, queue.LifoQueue[http.client.HTTPConnection]] = {}
+        self._pools: dict[int, queue.LifoQueue[tuple[http.client.HTTPConnection, float]]] = {}
         self._maxsize = maxsize
 
-    def _pool_for(self, port: int) -> queue.LifoQueue[http.client.HTTPConnection]:
+    def _pool_for(self, port: int) -> queue.LifoQueue[tuple[http.client.HTTPConnection, float]]:
         with self._lock:
             q = self._pools.get(port)
             if q is None:
@@ -461,22 +514,24 @@ class _BackendConnPool:
 
     def acquire(self, port: int, timeout: float = 300.0) -> http.client.HTTPConnection:
         q = self._pool_for(port)
+        now = time.monotonic()
         while True:
             try:
-                conn = q.get_nowait()
+                conn, released_at = q.get_nowait()
             except queue.Empty:
                 break
             sock = conn.sock
             if sock is not None:
                 try:
-                    # Zero-wait check: an idle Keep-Alive client socket that is readable has either
-                    # received FIN (CLOSE_WAIT) or unexpected leftover data; discard before sending POST.
-                    rdy, _, _ = select.select([sock], [], [], 0.0)
-                    if rdy:
-                        conn.close()
-                        continue
-                    conn.timeout = timeout
-                    sock.settimeout(timeout)
+                    # Skip select() on hot sub-500ms loopback reuse; check idle sockets for server FIN.
+                    if (now - released_at) >= 0.5:
+                        rdy, _, _ = select.select([sock], [], [], 0.0)
+                        if rdy:
+                            conn.close()
+                            continue
+                    if conn.timeout != timeout:
+                        conn.timeout = timeout
+                        sock.settimeout(timeout)
                 except OSError:
                     try:
                         conn.close()
@@ -498,7 +553,7 @@ class _BackendConnPool:
             return
         q = self._pool_for(port)
         try:
-            q.put_nowait(conn)
+            q.put_nowait((conn, time.monotonic()))
         except queue.Full:
             try:
                 conn.close()
@@ -547,7 +602,7 @@ class _BackendConnPool:
         for q in pools:
             while True:
                 try:
-                    c = q.get_nowait()
+                    c, _ = q.get_nowait()
                     self.discard(c)
                 except queue.Empty:
                     break
@@ -584,6 +639,7 @@ class AgentGatewayManager:
         # Fast-path TTL caches to eliminate psutil / subprocess overhead on hot API paths
         self._ready_cache: dict = {"ts": 0.0, "ready": False, "port": int(self.config.get("backend_port") or 8081)}
         self._status_cache: dict = {"ts": 0.0, "data": None}
+        self._resp_cache: dict[str, tuple[tuple, bytes]] = {}
 
     def check_auth_rate_limit(self, client_ip: str) -> bool:
         """Return True if client_ip is allowed to attempt authentication, False if rate-limited."""
@@ -671,6 +727,7 @@ class AgentGatewayManager:
         prev_host = _normalize_bind_host(self.config.get("host"))
         prev_port = self.config.get("port")
         self.config = save_gateway_config({**self.config, **new_cfg})
+        self._resp_cache.clear()
         cur_host = _normalize_bind_host(self.config.get("host"))
         need_restart = was_running and restart_if_running and (
             cur_host != prev_host or self.config.get("port") != prev_port
@@ -738,6 +795,7 @@ class AgentGatewayManager:
     def invalidate_cache(self) -> None:
         self._ready_cache["ts"] = 0.0
         self._status_cache["ts"] = 0.0
+        self._resp_cache.clear()
 
     def cached_model_status(self, max_age_s: float = 3.0) -> dict:
         """Return model status with short TTL cache so /health and /v1/models never stall on psutil/ollama."""
@@ -906,28 +964,35 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _normalize_path(raw_path: str) -> str:
-        path = urllib.parse.urlparse(raw_path).path.rstrip("/") or "/"
+        q = raw_path.find("?")
+        path = raw_path[:q] if q != -1 else raw_path
+        if len(path) > 1 and path.endswith("/"):
+            path = path.rstrip("/") or "/"
         if path.startswith("/v1/v1/"):
             path = path[3:]
         return path
 
+    def _send_raw_bytes(self, body: bytes, content_type: bytes, status: int = 200) -> None:
+        """Write HTTP/1.1 status + headers + body in a single socket write with 1s cached Date."""
+        reason = HTTPStatus(status).phrase if status != 200 else "OK"
+        head = (
+            f"HTTP/1.1 {status} {reason}\r\n"
+            f"Server: StrataGateway\r\n"
+            f"Date: "
+        ).encode("ascii") + _fast_http_date() + b"\r\n" + _CORS_HEADERS_BLOCK + (
+            b"Content-Type: " + content_type + b"\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n\r\n"
+        )
+        self.wfile.write(head + body)
+        self.wfile.flush()
+
     def _send_json(self, obj: dict, status: int = 200) -> None:
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self._cors_headers()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        body = json.dumps(obj, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+        self._send_raw_bytes(body, b"application/json; charset=utf-8", status=status)
 
     def _send_text(self, text: str, status: int = 200) -> None:
         body = text.encode("utf-8")
-        self.send_response(status)
-        self._cors_headers()
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self._send_raw_bytes(body, b"text/plain; charset=utf-8", status=status)
 
     def _read_raw_body(self, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> bytes | None:
         te = (self.headers.get("Transfer-Encoding") or "").lower()
@@ -1021,30 +1086,46 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         path = self._normalize_path(self.path)
         # Public probe endpoints (Ollama & health probes expect 200 without auth)
         if path == "/":
-            return self._send_text("Ollama is running")
+            return self._send_raw_bytes(_OLLAMA_ROOT_BYTES, b"text/plain; charset=utf-8")
         if path in ("/health", "/v1/health"):
             st = self.mgr.cached_model_status(max_age_s=2.0)
-            if not self._has_valid_auth():
-                return self._send_json({
+            authed = self._has_valid_auth()
+            if not authed:
+                ck = ("health_pub", st.get("state"), bool(self.mgr.config.get("auto_wake", True)))
+                cached = self.mgr._resp_cache.get("health_pub")
+                if cached and cached[0] == ck:
+                    return self._send_raw_bytes(cached[1], b"application/json; charset=utf-8")
+                body = json.dumps({
                     "status": "ok",
                     "gateway": "strata-inkling-open-gateway",
                     "model_state": st.get("state"),
                     "auto_wake": bool(self.mgr.config.get("auto_wake", True)),
-                })
+                }, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+                self.mgr._resp_cache["health_pub"] = (ck, body)
+                return self._send_raw_bytes(body, b"application/json; charset=utf-8")
             info = self._active_model_info(st)
-            return self._send_json({
+            def_eff = _normalize_config_effort(self.mgr.config.get("default_reasoning_effort"))
+            force_eff = bool(self.mgr.config.get("force_reasoning_effort", False))
+            auto_wake = bool(self.mgr.config.get("auto_wake", True))
+            ck = ("health_auth", st.get("state"), info["key"], info["ctx"], auto_wake, def_eff, force_eff)
+            cached = self.mgr._resp_cache.get("health_auth")
+            if cached and cached[0] == ck:
+                return self._send_raw_bytes(cached[1], b"application/json; charset=utf-8")
+            body = json.dumps({
                 "status": "ok",
                 "gateway": "strata-inkling-open-gateway",
                 "model_state": st.get("state"),
                 "model": info["key"],
-                "max_context": st.get("context", 32768),
-                "auto_wake": bool(self.mgr.config.get("auto_wake", True)),
-                "default_reasoning_effort": _normalize_config_effort(self.mgr.config.get("default_reasoning_effort")),
-                "force_reasoning_effort": bool(self.mgr.config.get("force_reasoning_effort", False)),
+                "max_context": info["ctx"],
+                "auto_wake": auto_wake,
+                "default_reasoning_effort": def_eff,
+                "force_reasoning_effort": force_eff,
                 "reasoning_effort_levels": list(THINKING_LEVELS),
-            })
+            }, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+            self.mgr._resp_cache["health_auth"] = (ck, body)
+            return self._send_raw_bytes(body, b"application/json; charset=utf-8")
         if path == "/api/version":
-            return self._send_json({"version": "0.6.8-strata-inkling"})
+            return self._send_raw_bytes(_API_VERSION_BYTES, b"application/json; charset=utf-8")
 
         if not self._check_auth():
             return
@@ -1178,17 +1259,29 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
 
     def _handle_openai_models(self) -> None:
         info = self._active_model_info()
+        def_eff = _normalize_config_effort(self.mgr.config.get("default_reasoning_effort"))
+        ck = (info["key"], info["ctx"], info["vision"], def_eff)
+        cached = self.mgr._resp_cache.get("openai_models")
+        if cached and cached[0] == ck:
+            return self._send_raw_bytes(cached[1], b"application/json; charset=utf-8")
         data = [self._openai_model_obj(m, info=info) for m in info["aliases"]]
-        self._send_json({"object": "list", "data": data})
+        body = json.dumps({"object": "list", "data": data}, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+        self.mgr._resp_cache["openai_models"] = (ck, body)
+        self._send_raw_bytes(body, b"application/json; charset=utf-8")
 
     def _handle_lmstudio_models(self) -> None:
         info = self._active_model_info()
         state = "loaded" if info["state"] == "running" else "not-loaded"
+        def_eff = _normalize_config_effort(self.mgr.config.get("default_reasoning_effort"))
+        ck = (info["key"], info["pack"], info["ctx"], info["vision"], state, def_eff)
+        cached = self.mgr._resp_cache.get("lmstudio_models")
+        if cached and cached[0] == ck:
+            return self._send_raw_bytes(cached[1], b"application/json; charset=utf-8")
         ctx = info["ctx"]
         caps = ["tool_use", "reasoning"]
         if info["vision"]:
             caps.append("vision")
-        self._send_json({
+        body = json.dumps({
             "object": "list",
             "data": [
                 {
@@ -1205,10 +1298,12 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                     "capabilities": caps,
                     "reasoning": True,
                     "reasoning_effort_levels": list(THINKING_LEVELS),
-                    "default_reasoning_effort": _normalize_config_effort(self.mgr.config.get("default_reasoning_effort")),
+                    "default_reasoning_effort": def_eff,
                 }
             ],
-        })
+        }, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+        self.mgr._resp_cache["lmstudio_models"] = (ck, body)
+        self._send_raw_bytes(body, b"application/json; charset=utf-8")
 
     def _handle_props(self) -> None:
         """Proxy llama.cpp/Strata /props when backend is running, or return lightweight caps without waking."""
@@ -1280,12 +1375,19 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
 
     def _handle_ollama_tags(self) -> None:
         info = self._active_model_info()
-        self._send_json({
+        sec = int(time.time())
+        ck = (info["key"], info["pack"], info["bytes"], info["sha"], sec)
+        cached = self.mgr._resp_cache.get("ollama_tags")
+        if cached and cached[0] == ck:
+            return self._send_raw_bytes(cached[1], b"application/json; charset=utf-8")
+        body = json.dumps({
             "models": [
                 self._ollama_model_entry("inkling-2-mini:latest", info=info),
                 self._ollama_model_entry(f"{info['key']}:latest", info=info),
             ]
-        })
+        }, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
+        self.mgr._resp_cache["ollama_tags"] = (ck, body)
+        self._send_raw_bytes(body, b"application/json; charset=utf-8")
 
     def _handle_ollama_ps(self) -> None:
         info = self._active_model_info()
@@ -1441,7 +1543,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
             def write_chunk(data: bytes) -> None:
                 if not data:
                     return
-                w_write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
+                w_write(b"%x\r\n%s\r\n" % (len(data), data))
                 w_flush()
 
             def finish_stream() -> None:
@@ -1490,14 +1592,15 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         if raw is None:
             return
         try:
-            body_obj = json.loads(raw.decode("utf-8")) if raw else {}
+            body_obj = json.loads(raw) if raw else {}
             if isinstance(body_obj, dict):
-                vis_err = _sanitize_vision_sources(body_obj)
-                if vis_err:
-                    return self._send_json({"error": {"message": vis_err, "type": "invalid_request_error"}}, status=400)
+                if _raw_may_contain_vision(raw):
+                    vis_err = _sanitize_vision_sources(body_obj)
+                    if vis_err:
+                        return self._send_json({"error": {"message": vis_err, "type": "invalid_request_error"}}, status=400)
                 modified, _, _ = self._apply_thinking_to_body(body_obj, "Anthropic")
                 if modified:
-                    raw = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+                    raw = json.dumps(body_obj, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
         except Exception:
             pass
         ok, bport, _, err = self.mgr.ensure_backend_ready()
@@ -1542,21 +1645,29 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         thinking_label = "none"
         thinking_source = "server"
         try:
-            body_obj = json.loads(raw.decode("utf-8")) if raw else {}
+            body_obj = json.loads(raw) if raw else {}
             if isinstance(body_obj, dict):
-                vis_err = _sanitize_vision_sources(body_obj)
-                if vis_err:
-                    self._send_json({"error": {"message": vis_err, "type": "invalid_request_error"}}, status=400)
-                    return
+                if _raw_may_contain_vision(raw):
+                    vis_err = _sanitize_vision_sources(body_obj)
+                    if vis_err:
+                        self._send_json({"error": {"message": vis_err, "type": "invalid_request_error"}}, status=400)
+                        return
                 req_model = str(body_obj.get("model") or MODEL_PRIMARY)[:120]
                 is_stream = bool(body_obj.get("stream"))
                 modified, thinking_label, thinking_source = self._apply_thinking_to_body(body_obj, proto_label)
                 # Ensure usage & timings come back on OpenAI stream when client didn't object
                 if proto_label == "OpenAI" and is_stream and "stream_options" not in body_obj:
-                    body_obj["stream_options"] = {"include_usage": True}
-                    modified = True
+                    if not modified:
+                        spliced = _splice_stream_options(raw)
+                        if spliced is not None:
+                            raw = spliced
+                        else:
+                            body_obj["stream_options"] = {"include_usage": True}
+                            modified = True
+                    else:
+                        body_obj["stream_options"] = {"include_usage": True}
                 if modified:
-                    raw = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+                    raw = json.dumps(body_obj, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
         except Exception:
             body_obj = {}
 
@@ -1606,23 +1717,34 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 read_fn = resp.read1 if hasattr(resp, "read1") else resp.read
                 tail_buf = b""
                 while True:
-                    chunk = read_fn(16384)
+                    chunk = read_fn(65536)
                     if not chunk:
                         break
                     write_chunk(chunk)
-                    # Batched hot-path: forward full available SSE buffer in a single syscall;
-                    # only scan lines when usage/timings markers appear or carry over incomplete tail line.
-                    combined = tail_buf + chunk
-                    if b"\n" in combined:
-                        lines = combined.split(b"\n")
-                        tail_buf = lines.pop()
-                        for ln in lines:
-                            if b'"usage"' in ln or b'"timings"' in ln:
-                                prompt_tok, gen_tok, tps = self._extract_sse_metrics(ln.strip(), prompt_tok, gen_tok, tps)
-                    elif len(combined) < 65536:
-                        tail_buf = combined
+                    # Zero-allocation hot path: only split lines when usage/timings markers appear
+                    # (typically 1-2 times at the end of the stream); otherwise track only trailing fragment.
+                    if b'"usage"' in chunk or b'"timings"' in chunk or (
+                        tail_buf and (b'"usage"' in tail_buf or b'"timings"' in tail_buf or b'"usage"' in (tail_buf + chunk[:32]) or b'"timings"' in (tail_buf + chunk[:32]))
+                    ):
+                        combined = tail_buf + chunk
+                        if b"\n" in combined:
+                            lines = combined.split(b"\n")
+                            tail_buf = lines.pop()
+                            for ln in lines:
+                                if b'"usage"' in ln or b'"timings"' in ln:
+                                    prompt_tok, gen_tok, tps = self._extract_sse_metrics(ln.strip(), prompt_tok, gen_tok, tps)
+                        elif len(combined) < 65536:
+                            tail_buf = combined
+                        else:
+                            tail_buf = b""
                     else:
-                        tail_buf = b""
+                        nl = chunk.rfind(b"\n")
+                        if nl != -1:
+                            tail_buf = chunk[nl + 1:]
+                        elif len(tail_buf) + len(chunk) < 4096:
+                            tail_buf += chunk
+                        else:
+                            tail_buf = chunk[-256:]
                 if tail_buf and (b'"usage"' in tail_buf or b'"timings"' in tail_buf):
                     prompt_tok, gen_tok, tps = self._extract_sse_metrics(tail_buf.strip(), prompt_tok, gen_tok, tps)
                 finish_stream()
@@ -1744,36 +1866,50 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 headers_sent = True
                 write_chunk, finish_stream = self._begin_stream(200, "text/event-stream; charset=utf-8")
                 created_ts = int(time.time())
+                read_fn = resp.read1 if hasattr(resp, "read1") else resp.read
+                tail_buf = b""
+                done_seen = False
                 while True:
-                    raw_line = resp.readline()
-                    if not raw_line:
+                    raw_chunk = read_fn(32768)
+                    if not raw_chunk:
                         break
-                    line = raw_line.decode("utf-8", errors="ignore").strip()
-                    if not line.startswith("data:"):
+                    if done_seen:
                         continue
-                    pl = line[5:].strip()
-                    if pl == "[DONE]":
-                        write_chunk(b"data: [DONE]\n\n")
-                        break
-                    ev = json.loads(pl)
-                    u = ev.get("usage")
-                    if isinstance(u, dict):
-                        prompt_tok = int(u.get("prompt_tokens") or prompt_tok)
-                        gen_tok = int(u.get("completion_tokens") or gen_tok)
-                    tm = ev.get("timings")
-                    if isinstance(tm, dict) and tm.get("predicted_per_second"):
-                        tps = float(tm["predicted_per_second"])
-                    ch = ev.get("choices") or []
-                    text = ((ch[0].get("delta") or {}).get("content") or "") if ch else ""
-                    fin = ch[0].get("finish_reason") if ch else None
-                    out = {
-                        "id": ev.get("id", "cmpl-strata"),
-                        "object": "text_completion",
-                        "created": created_ts,
-                        "model": model,
-                        "choices": [{"text": text, "index": 0, "finish_reason": fin}],
-                    }
-                    write_chunk(f"data: {json.dumps(out, ensure_ascii=False)}\n\n".encode("utf-8"))
+                    combined = tail_buf + raw_chunk
+                    lines = combined.split(b"\n")
+                    tail_buf = lines.pop()
+                    out_batch: list[bytes] = []
+                    for raw_line in lines:
+                        if not raw_line.startswith(b"data:"):
+                            continue
+                        pl = raw_line[5:].strip()
+                        if not pl:
+                            continue
+                        if pl == b"[DONE]":
+                            out_batch.append(b"data: [DONE]\n\n")
+                            done_seen = True
+                            break
+                        ev = json.loads(pl)
+                        u = ev.get("usage")
+                        if isinstance(u, dict):
+                            prompt_tok = int(u.get("prompt_tokens") or prompt_tok)
+                            gen_tok = int(u.get("completion_tokens") or gen_tok)
+                        tm = ev.get("timings")
+                        if isinstance(tm, dict) and tm.get("predicted_per_second"):
+                            tps = float(tm["predicted_per_second"])
+                        ch = ev.get("choices") or []
+                        text = ((ch[0].get("delta") or {}).get("content") or "") if ch else ""
+                        fin = ch[0].get("finish_reason") if ch else None
+                        out = {
+                            "id": ev.get("id", "cmpl-strata"),
+                            "object": "text_completion",
+                            "created": created_ts,
+                            "model": model,
+                            "choices": [{"text": text, "index": 0, "finish_reason": fin}],
+                        }
+                        out_batch.append(b"data: " + json.dumps(out, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8") + b"\n\n")
+                    if out_batch:
+                        write_chunk(b"".join(out_batch))
                 finish_stream()
                 reusable = (not resp.will_close) and resp.isclosed()
             else:
@@ -1920,15 +2056,16 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
         if raw is None:
             return
         try:
-            req_obj = json.loads(raw.decode("utf-8")) if raw else {}
+            req_obj = json.loads(raw) if raw else {}
         except Exception:
             return self._send_json({"error": "invalid json"}, status=400)
         if not isinstance(req_obj, dict):
             return self._send_json({"error": "invalid json object"}, status=400)
 
-        vis_err = _sanitize_vision_sources(req_obj)
-        if vis_err:
-            return self._send_json({"error": vis_err}, status=400)
+        if _raw_may_contain_vision(raw):
+            vis_err = _sanitize_vision_sources(req_obj)
+            if vis_err:
+                return self._send_json({"error": vis_err}, status=400)
 
         req_model = str(req_obj.get("model") or "inkling-2-mini:latest")[:120]
         stream = req_obj.get("stream", True) is not False
@@ -1951,7 +2088,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 status_code = 503
                 return self._send_json({"error": err}, status=503)
 
-            body_bytes = json.dumps(chat_payload, ensure_ascii=False).encode("utf-8")
+            body_bytes = json.dumps(chat_payload, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8")
             conn, resp = self.mgr._pool.request(
                 bport, "POST", "/v1/chat/completions",
                 body=body_bytes, headers={"Content-Type": "application/json"}, timeout=300.0,
@@ -1960,59 +2097,73 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                 headers_sent = True
                 write_chunk, finish_stream = self._begin_stream(200, "application/x-ndjson; charset=utf-8")
                 accum_tool_calls: dict[int, dict] = {}
+                read_fn = resp.read1 if hasattr(resp, "read1") else resp.read
+                tail_buf = b""
+                done_seen = False
                 while True:
-                    raw_line = resp.readline()
-                    if not raw_line:
+                    raw_chunk = read_fn(32768)
+                    if not raw_chunk:
                         break
-                    line = raw_line.decode("utf-8", errors="ignore").strip()
-                    if not line.startswith("data:"):
+                    if done_seen:
                         continue
-                    pl = line[5:].strip()
-                    if pl == "[DONE]":
-                        break
-                    ev = json.loads(pl)
-                    u = ev.get("usage")
-                    if isinstance(u, dict):
-                        prompt_tok = int(u.get("prompt_tokens") or prompt_tok)
-                        gen_tok = int(u.get("completion_tokens") or gen_tok)
-                    tm = ev.get("timings")
-                    if isinstance(tm, dict):
-                        prompt_ms = float(tm.get("prompt_ms") or prompt_ms)
-                        gen_ms = float(tm.get("predicted_ms") or gen_ms)
-                        if tm.get("predicted_per_second"):
-                            tps = float(tm["predicted_per_second"])
-                    ch = ev.get("choices") or []
-                    if not ch:
-                        continue
-                    delta = ch[0].get("delta") or {}
-                    reasoning_piece = delta.get("reasoning_content") or ""
-                    piece = delta.get("content") or ""
-                    if delta.get("tool_calls"):
-                        for tc in delta["tool_calls"]:
-                            idx = int(tc.get("index", 0))
-                            cur = accum_tool_calls.setdefault(idx, {"function": {"name": "", "arguments": ""}})
-                            fn = tc.get("function") or {}
-                            if fn.get("name"):
-                                cur["function"]["name"] += fn["name"]
-                            if fn.get("arguments"):
-                                cur["function"]["arguments"] += fn["arguments"]
-                    if reasoning_piece or piece:
-                        now_iso = _fast_utc_iso()
-                        if is_generate:
-                            chunk: dict = {"model": req_model, "created_at": now_iso, "response": piece, "done": False}
-                            if reasoning_piece:
-                                chunk["thinking"] = reasoning_piece
-                        else:
-                            msg_chunk: dict = {"role": "assistant", "content": piece}
-                            if reasoning_piece:
-                                msg_chunk["thinking"] = reasoning_piece
-                            chunk = {
-                                "model": req_model,
-                                "created_at": now_iso,
-                                "message": msg_chunk,
-                                "done": False,
-                            }
-                        write_chunk((json.dumps(chunk, ensure_ascii=False) + "\n").encode("utf-8"))
+                    combined = tail_buf + raw_chunk
+                    lines = combined.split(b"\n")
+                    tail_buf = lines.pop()
+                    out_batch: list[bytes] = []
+                    for raw_line in lines:
+                        if not raw_line.startswith(b"data:"):
+                            continue
+                        pl = raw_line[5:].strip()
+                        if not pl:
+                            continue
+                        if pl == b"[DONE]":
+                            done_seen = True
+                            break
+                        ev = json.loads(pl)
+                        u = ev.get("usage")
+                        if isinstance(u, dict):
+                            prompt_tok = int(u.get("prompt_tokens") or prompt_tok)
+                            gen_tok = int(u.get("completion_tokens") or gen_tok)
+                        tm = ev.get("timings")
+                        if isinstance(tm, dict):
+                            prompt_ms = float(tm.get("prompt_ms") or prompt_ms)
+                            gen_ms = float(tm.get("predicted_ms") or gen_ms)
+                            if tm.get("predicted_per_second"):
+                                tps = float(tm["predicted_per_second"])
+                        ch = ev.get("choices") or []
+                        if not ch:
+                            continue
+                        delta = ch[0].get("delta") or {}
+                        reasoning_piece = delta.get("reasoning_content") or ""
+                        piece = delta.get("content") or ""
+                        if delta.get("tool_calls"):
+                            for tc in delta["tool_calls"]:
+                                idx = int(tc.get("index", 0))
+                                cur = accum_tool_calls.setdefault(idx, {"function": {"name": "", "arguments": ""}})
+                                fn = tc.get("function") or {}
+                                if fn.get("name"):
+                                    cur["function"]["name"] += fn["name"]
+                                if fn.get("arguments"):
+                                    cur["function"]["arguments"] += fn["arguments"]
+                        if reasoning_piece or piece:
+                            now_iso = _fast_utc_iso()
+                            if is_generate:
+                                chunk: dict = {"model": req_model, "created_at": now_iso, "response": piece, "done": False}
+                                if reasoning_piece:
+                                    chunk["thinking"] = reasoning_piece
+                            else:
+                                msg_chunk: dict = {"role": "assistant", "content": piece}
+                                if reasoning_piece:
+                                    msg_chunk["thinking"] = reasoning_piece
+                                chunk = {
+                                    "model": req_model,
+                                    "created_at": now_iso,
+                                    "message": msg_chunk,
+                                    "done": False,
+                                }
+                            out_batch.append(json.dumps(chunk, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8") + b"\n")
+                    if out_batch:
+                        write_chunk(b"".join(out_batch))
 
                 reusable = (not resp.will_close) and resp.isclosed()
                 # Emit final done=true NDJSON frame with Ollama timing fields
@@ -2045,7 +2196,7 @@ class _GatewayHTTPHandler(BaseHTTPRequestHandler):
                     done_obj["response"] = ""
                 else:
                     done_obj["message"] = final_msg
-                write_chunk((json.dumps(done_obj, ensure_ascii=False) + "\n").encode("utf-8"))
+                write_chunk(json.dumps(done_obj, ensure_ascii=False, separators=_COMPACT_SEPS).encode("utf-8") + b"\n")
                 finish_stream()
             else:
                 obj = json.loads(resp.read().decode("utf-8"))

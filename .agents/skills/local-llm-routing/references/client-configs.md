@@ -21,8 +21,8 @@ Both services on the Windows GPU workstation are configured for Tailscale inboun
        "idle_unload_min": 15
      }
      ```
-   * Live-reloaded via `POST http://127.0.0.1:8088/api/gateway/config` (or restarting the GUI console).
-   * *Hardening tip*: If this workstation connects to untrusted LAN/Wi-Fi, either set `"api_key"` in `gateway-config.json` or restrict `"host"` to the Windows Tailscale IP (`100.x.y.z`) instead of `0.0.0.0`.
+   * Live-reloaded via `POST http://127.0.0.1:8088/api/gateway/config` with header `X-Inkling-GUI: 1` (required by GUI CSRF protection), or via the GUI console / restarting the gateway.
+   * *Hardening tip*: If this workstation connects to untrusted LAN/Wi-Fi, either set `"api_key"` in `gateway-config.json` (protected by constant-time compare + brute-force rate limiting) or restrict `"host"` to the Windows Tailscale IP (`100.x.y.z`) instead of `0.0.0.0`.
 3. **Remote Switching via SSH (`:22`)**:
    * Windows OpenSSH Server (`sshd`) listens on Tailscale port `22` with ED25519 key auth so external machines can invoke `switch-local-llm.ps1` automatically whenever switching between Scenario 1 and Scenario 2.
 
@@ -142,7 +142,7 @@ resp = client.chat.completions.create(
     max_tokens=1024,
 )
 
-# Deep reasoning on demand: "none" | "low" | "medium" | "high"
+# Deep reasoning on demand: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
 deep = client.chat.completions.create(
     model="inkling-2-mini",
     messages=[{"role": "user", "content": "Find the deadlock in this async lock."}],

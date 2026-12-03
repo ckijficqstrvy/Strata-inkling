@@ -94,9 +94,10 @@ Single port `11435` exposes all four protocols simultaneously:
 * **Model ID**: `inkling-2-mini` (also accepts `inkling-2-mini-sq-10`, `inkling-2-mini:latest`)
 
 ### Critical Rules for Remote Agents
-1. **Thinking depth (`reasoning_effort`)**: External API calls default to `none` (safe for short `max_tokens` agents). Pass `"reasoning_effort": "low" | "medium" | "high"` when deeper reasoning is required.
-2. **Zero-SSH Auto-Wake & Auto-Unload (`idle_unload_min: 15`)**: Windows Strata Gateway listens on `0.0.0.0:11435` with `auto_wake: true` and `idle_unload_min: 15`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6s, and VRAM is automatically released after 15 minutes idle. Only if Bonsai is currently loaded must you unload Bonsai first (via `win-llm.sh inkling`).
-3. **Ollama Embedding Contention**: Do NOT call Windows Ollama `:11434` with GPU embedding models (e.g. `qwen3-embedding:0.6b` at 32K context takes ~4.6 GB VRAM) while Scenario 1 or 2 is active, or Windows inference speed will drop by ~50%.
+1. **Thinking depth (`reasoning_effort`)**: External API calls default to `none` (safe for short `max_tokens` agents; native on Strata `v0.2.24 / 0.1.72` via `STRATA_INKLING_EFFORT=none`). Pass `"reasoning_effort": "minimal" | "low" | "medium" | "high" | "xhigh" | "max"` (or `X-Thinking-Level` header) when deeper reasoning is required.
+2. **Zero-SSH Auto-Wake & Auto-Unload (`idle_unload_min: 15`)**: Windows Strata Gateway listens on `0.0.0.0:11435` (or dedicated Tailscale IP `100.x.y.z`) with `auto_wake: true` and `idle_unload_min: 15`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6s, and VRAM is automatically released after 15 minutes idle. Only if Bonsai is currently loaded must you unload Bonsai first (via `win-llm.sh inkling`).
+3. **Vision Security Policy**: The external Gateway only accepts inline base64 `data:image/...` URIs (local file paths and remote URLs are blocked with HTTP 400).
+4. **Ollama Embedding Contention**: Do NOT call Windows Ollama `:11434` with GPU embedding models (e.g. `qwen3-embedding:0.6b` at 32K context takes ~4.6 GB VRAM) while Scenario 1 or 2 is active, or Windows inference speed will drop by ~50%.
 
 ---
 

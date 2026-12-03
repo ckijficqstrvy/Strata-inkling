@@ -4,12 +4,12 @@ set -euo pipefail
 # ==============================================================================
 #  Strata Inkling-2-Mini One-Click Installer for macOS Apple Silicon (M1-M5)
 #  Auto-selects SQ-15 (14.35 GB) for 24 GB Macs like MacBook Pro M5 24 GB,
-#  SQ-20 (19.35 GB) for >=32 GB Macs, and SQ-10 (10.47 GB) for 16 GB Macs.
+#  SQ-20 v2 (19.37 GB) for >=32 GB Macs, and SQ-10 (10.47 GB) for 16 GB Macs.
 # ==============================================================================
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-STRATA_RELEASE="v0.2.20"
-ENGINE_VERSION="0.1.66"
+STRATA_RELEASE="v0.2.24"
+ENGINE_VERSION="0.1.72"
 MODEL_PACK="auto"
 BACKEND_PORT=8081
 GATEWAY_PORT=11435
@@ -65,10 +65,10 @@ fi
 
 case "$MODEL_PACK" in
   SQ-20)
-    PACK_FILE="Inkling-2-Mini-SQ-20.strata"
+    PACK_FILE="Inkling-2-Mini-SQv2-20.strata"
     PACK_KEY="inkling-2-mini-sq-20"
-    PACK_BYTES="19346685952"
-    PACK_SHA="0bbfd52344f0dd4779a7807b5f73554a812f24c035e6877b63cd0d499f7e1b97"
+    PACK_BYTES="19374768128"
+    PACK_SHA="429671f8eb5b50e593856e6eb82ebb7da9d1f07e99b553438b196f72cc86a6d6"
     NEED_GB=22
     ;;
   SQ-15)
@@ -101,7 +101,7 @@ echo "  Chip / macOS   : $CHIP_NAME (macOS $MACOS_VER)"
 echo "  Unified Memory : ${MEM_GB} GB"
 echo "  Engine Package : strata-inkling-${ENGINE_VERSION}-macos-arm64-metal"
 echo "  Selected Pack  : ${MODEL_PACK} (${PACK_FILE})"
-echo "  Optimal Tuning : --kv fp8 --draft ${DEFAULT_DRAFT} --chunk 1024 --max-context 32768 (Metal 4 MPP)"
+echo "  Optimal Tuning : --kv fp16 --draft ${DEFAULT_DRAFT} --chunk 1024 --max-context 32768 (Metal 4 MPP)"
 echo ""
 
 FREE_GB="$(df -g "$ROOT" | awk 'NR==2 {print $4}')"
@@ -114,32 +114,38 @@ fi
 
 mkdir -p "$ROOT/downloads" "$ROOT/engine" "$ROOT/control" "$MODEL_DIR" "$ROOT/packs/$PACK_KEY/tokenizer" "$ROOT/logs"
 
-# 1. Download & extract macOS Metal strata-inkling engine (0.8 MB, embedded Metal kernels)
+# 1. Download & extract macOS Metal strata-inkling engine (1.0 MB, embedded Metal kernels)
 ENGINE_BIN="$ROOT/engine/strata-inkling"
 ENGINE_TGZ="$ROOT/downloads/strata-inkling-${ENGINE_VERSION}-macos-arm64-metal.tar.gz"
-if [[ ! -x "$ENGINE_BIN" ]]; then
-  echo "[1/6] Downloading strata-inkling (macOS arm64 Metal)..."
+CUR_ENG_VER=""
+if [[ -f "$ROOT/engine/BUILD.json" ]]; then
+  CUR_ENG_VER="$(awk -F'"' '/"version"/ {print $4; exit}' "$ROOT/engine/BUILD.json" 2>/dev/null || true)"
+fi
+if [[ ! -x "$ENGINE_BIN" || "$CUR_ENG_VER" != "$ENGINE_VERSION" ]]; then
+  echo "[1/6] Downloading strata-inkling ${ENGINE_VERSION} (macOS arm64 Metal)..."
   curl -fSL -C - --retry 5 --connect-timeout 30 \
     "https://github.com/Niko1221/Strata/releases/download/${STRATA_RELEASE}/strata-inkling-${ENGINE_VERSION}-macos-arm64-metal.tar.gz" \
     -o "$ENGINE_TGZ"
+  rm -rf "$ROOT/engine" && mkdir -p "$ROOT/engine"
   tar -xzf "$ENGINE_TGZ" -C "$ROOT/engine"
   chmod +x "$ENGINE_BIN"
 else
-  echo "[1/6] strata-inkling (Metal) already installed."
+  echo "[1/6] strata-inkling ${ENGINE_VERSION} (Metal) already installed."
 fi
 
 # 2. Download & extract macOS strata-control (bundled Python 3.12 + serve/server.py)
 PYTHON_BIN="$ROOT/control/python/bin/python3"
 CONTROL_TGZ="$ROOT/downloads/strata-control-${ENGINE_VERSION}-macos-arm64.tar.gz"
-if [[ ! -x "$PYTHON_BIN" ]]; then
-  echo "[2/6] Downloading strata-control (macOS arm64 + Python 3.12)..."
+if [[ ! -x "$PYTHON_BIN" || "$CUR_ENG_VER" != "$ENGINE_VERSION" ]]; then
+  echo "[2/6] Downloading strata-control ${ENGINE_VERSION} (macOS arm64 + Python 3.12)..."
   curl -fSL -C - --retry 5 --connect-timeout 30 \
     "https://github.com/Niko1221/Strata/releases/download/${STRATA_RELEASE}/strata-control-${ENGINE_VERSION}-macos-arm64.tar.gz" \
     -o "$CONTROL_TGZ"
+  rm -rf "$ROOT/control" && mkdir -p "$ROOT/control"
   tar -xzf "$CONTROL_TGZ" -C "$ROOT/control"
   xattr -dr com.apple.quarantine "$ROOT/control" 2>/dev/null || true
 else
-  echo "[2/6] strata-control already installed."
+  echo "[2/6] strata-control ${ENGINE_VERSION} already installed."
 fi
 
 # Cryptographically verify engine Ed25519 signature + full SHA-256 manifest BEFORE removing quarantine
@@ -217,7 +223,7 @@ fi
 # 5. Build tokenizer pack, icons, tuned macOS Metal configs, and gateway config
 echo "[5/6] Building tokenizer pack, icons & Metal configs..."
 TOK_OUT="$ROOT/packs/$PACK_KEY/tokenizer"
-"$PYTHON_BIN" - "$ROOT" "$TOK_OUT" "$LAN_ACCESS" "$GATEWAY_PORT" "$DEFAULT_MODE" "$BACKEND_PORT" "$PACK_KEY" "$MODEL_FILE" "$DEFAULT_DRAFT" <<'PY'
+"$PYTHON_BIN" - "$ROOT" "$TOK_OUT" "$LAN_ACCESS" "$GATEWAY_PORT" "$DEFAULT_MODE" "$BACKEND_PORT" "$PACK_KEY" "$MODEL_FILE" "$DEFAULT_DRAFT" "$MODEL_PACK" <<'PY'
 import json, os, sys
 from pathlib import Path
 root = Path(sys.argv[1])
@@ -229,6 +235,7 @@ backend_port = int(sys.argv[6])
 pack_key = sys.argv[7]
 model_file = sys.argv[8]
 default_draft = sys.argv[9]
+model_pack = sys.argv[10]
 
 sys.path.insert(0, str(root / "control" / "tools"))
 import inkling_tokenizer
@@ -246,21 +253,24 @@ if not gw_path.is_file():
         "api_key": "",
         "auto_wake": True,
         "idle_unload_min": 0,
+        "default_reasoning_effort": "none",
+        "force_reasoning_effort": False,
+        "default_pack": model_pack,
         "default_mode": default_mode,
         "default_context": 32768,
-        "default_kv": "fp8",
+        "default_kv": "fp16",
         "default_chunk": 1024,
         "backend_port": backend_port,
     }, indent=2), encoding="utf-8")
     os.chmod(gw_path, 0o600)
-# Pre-generate tuned Apple Silicon Metal run config
+# Pre-generate tuned Apple Silicon Metal run config (Strata 0.1.72: native FP16 KV beats software FP8 by +41%)
 run_cfg_path = root / f"strata-{pack_key}.json"
 run_cfg_path.write_text(json.dumps({
     "exe": str(root / "engine" / "strata-inkling"),
     "args": [
         "--native", model_file,
         "--max-context", "32768",
-        "--kv", "fp8",
+        "--kv", "fp16",
         "--draft", default_draft,
         "--chunk", "1024",
     ],
@@ -279,9 +289,11 @@ run_cfg_path.write_text(json.dumps({
     "fit_max_tokens": True,
     "open_browser": False,
     "env": {
+        "STRATA_INKLING_EFFORT": "none",
         "STRATA_METAL_SPIN": "1",
         "STRATA_METAL_KEEPALIVE_MS": "250",
         "STRATA_METAL_KEEPALIVE_WINDOW_S": "600",
+        "STRATA_INK_KEEP_MAPPED_PAGES": "1",
     },
 }, indent=2), encoding="utf-8")
 PY
@@ -294,7 +306,7 @@ fi
 # 6. Run Metal selfcheck & build native double-clickable macOS .app bundle
 echo "[6/6] Running Metal GPU selfcheck & creating macOS .app launcher..."
 if [[ -f "$MODEL_FILE" ]]; then
-  "$ENGINE_BIN" --selfcheck --native "$MODEL_FILE" --kv fp8
+  "$ENGINE_BIN" --selfcheck --native "$MODEL_FILE" --kv fp16
 fi
 
 chmod +x "$ROOT/start-mac.command" "$ROOT/start-gateway-mac.command" 2>/dev/null || true
@@ -361,7 +373,7 @@ echo ""
 echo "============================================================"
 echo "  macOS Apple Silicon 安裝完成！"
 echo "  1. 雙擊「Inkling-2-Mini 控制台.app」（可拖進 Dock）開啟圖形控制台"
-echo "  2. 模型量化包：${MODEL_PACK}（Metal 4 MPP + --chunk 1024 + --draft ${DEFAULT_DRAFT}）"
+echo "  2. 模型量化包：${MODEL_PACK}（Strata ${ENGINE_VERSION} · Metal 4 MPP + --kv fp16 + --chunk 1024 + --draft ${DEFAULT_DRAFT}）"
 echo "  3. 開放 Agent 接口（OpenAI / Ollama / LM Studio / Anthropic）："
 echo "     - OpenAI / LM Studio : http://127.0.0.1:${GATEWAY_PORT}/v1"
 echo "     - Ollama 相容端點    : http://127.0.0.1:${GATEWAY_PORT}"

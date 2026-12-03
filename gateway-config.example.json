@@ -7,8 +7,10 @@
   "idle_unload_min": 0,
   "default_reasoning_effort": "none",
   "force_reasoning_effort": false,
+  "default_pack": "SQ-10",
   "default_mode": "fast",
   "default_context": 32768,
   "default_kv": "k8v8",
+  "default_chunk": 512,
   "backend_port": 8081
 }

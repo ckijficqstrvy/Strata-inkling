@@ -74,9 +74,11 @@ ALLOWED_GUI_ORIGINS = frozenset({
 
 PACK_CATALOG = {
     "SQ-20": {
-        "file": "Inkling-2-Mini-SQ-20.strata",
-        "bytes": 19_346_685_952,
-        "sha": "0bbfd52344f0dd4779a7807b5f73554a812f24c035e6877b63cd0d499f7e1b97",
+        "file": "Inkling-2-Mini-SQv2-20.strata",
+        "legacy_file": "Inkling-2-Mini-SQ-20.strata",
+        "bytes": 19_374_768_128,
+        "legacy_bytes": 19_346_685_952,
+        "sha": "429671f8eb5b50e593856e6eb82ebb7da9d1f07e99b553438b196f72cc86a6d6",
         "key": "inkling-2-mini-sq-20",
         "match_pct": "100.00%",
     },
@@ -102,10 +104,29 @@ _PACKS_CACHE: dict = {"ts": 0.0, "data": None}
 _CFG_DEFAULTS_CACHE: dict = {"sig": None, "data": None}
 _GW_PACK_CACHE: dict = {"mtime": -1, "pack": ""}
 _MODELS_CACHE: dict = {"key": None, "models": []}
+_STATE_FILE_CACHE: dict = {"mtime": -1, "data": None}
+_DISK_CACHE: dict = {"ts": 0.0, "free_gb": 0.0}
+_STATUS_TTL_CACHE: dict = {"ts": 0.0, "data": None}
+_STATIC_FILE_CACHE: dict[str, tuple[int, bytes]] = {}
+_ENGINE_VER_CACHE: dict = {"mtime": -1, "ver": "0.1.72"}
 _GUI_POOL = _BackendConnPool(maxsize=4)
 _HW_CACHE: dict | None = None
 _HTTPD_REF: list[ThreadingHTTPServer] = []
 _GATEWAY_REF: list[AgentGatewayManager] = []
+
+
+def _read_engine_version() -> str:
+    build_json = ROOT / "engine" / "BUILD.json"
+    try:
+        mt = build_json.stat().st_mtime_ns
+        if mt != _ENGINE_VER_CACHE["mtime"]:
+            bj = json.loads(build_json.read_text(encoding="utf-8-sig"))
+            ver = str(bj.get("version") or "0.1.72").strip()
+            _ENGINE_VER_CACHE["mtime"] = mt
+            _ENGINE_VER_CACHE["ver"] = ver
+    except Exception:
+        pass
+    return _ENGINE_VER_CACHE["ver"]
 
 
 def _query_metal_workset_gib() -> float | None:
@@ -150,8 +171,9 @@ def _detect_hardware_static() -> dict:
             pass
         is_high_bw = any(tier in chip for tier in ("Max", "Ultra"))
         workset_gib = _query_metal_workset_gib()
-        # Empirically tuned on Apple M5 24 GB: base M1-M5 chips get 2.5-2.8x faster CJK & 8K decode
-        # with draft=off (25.1-26.2 vs 8.9 tok/s), while Max/Ultra high-BW chips default to dspark.
+        # Empirically tuned on Apple M5 24 GB (Strata 0.1.72 Metal 4 MPP):
+        # - Native FP16 KV beats software FP8 KV by +41% decode (32.1-32.9 vs 22.8 tok/s) and +47% 9.6K prefill (477.9 vs 324.9 p/s).
+        # - Base M1-M5 chips get faster everyday CJK & 8K decode with draft=off; Max/Ultra high-BW chips default to dspark/dflash2.
         _HW_CACHE = {
             "os": "macOS",
             "is_mac": True,
@@ -165,7 +187,7 @@ def _detect_hardware_static() -> dict:
             "unified_memory": True,
             "memory_label": f"{int(round(ram_gb))} GB 統一記憶體" + (f" · Metal 上限 {workset_gib} GiB" if workset_gib else ""),
             "recommended_mode": "dspark" if is_high_bw else "fast",
-            "default_kv": "fp8",
+            "default_kv": "fp16",
             "default_chunk": 1024,
         }
     else:
@@ -226,6 +248,25 @@ def _resolve_tokenizer_dir(model_key: str) -> Path:
     return tok_dir
 
 
+def _resolve_pack_file(meta: dict) -> tuple[Path, int, bool]:
+    fpath = MODELS_DIR / meta["file"]
+    try:
+        if fpath.stat().st_size == meta["bytes"]:
+            return fpath, meta["bytes"], True
+    except OSError:
+        pass
+    leg_name = meta.get("legacy_file")
+    leg_bytes = meta.get("legacy_bytes")
+    if leg_name and leg_bytes:
+        lpath = MODELS_DIR / leg_name
+        try:
+            if lpath.stat().st_size == leg_bytes:
+                return lpath, leg_bytes, True
+        except OSError:
+            pass
+    return fpath, meta["bytes"], False
+
+
 def list_installed_packs(max_age_s: float = 10.0) -> list[dict]:
     """Return status of all Inkling-2-Mini quant packs in PACK_CATALOG (10s TTL cache)."""
     now = time.monotonic()
@@ -234,15 +275,11 @@ def list_installed_packs(max_age_s: float = 10.0) -> list[dict]:
     out: list[dict] = []
     for pack_name in ("SQ-10", "SQ-15", "SQ-20"):
         meta = PACK_CATALOG[pack_name]
-        fpath = MODELS_DIR / meta["file"]
-        try:
-            installed = fpath.stat().st_size == meta["bytes"]
-        except OSError:
-            installed = False
+        _, nbytes, installed = _resolve_pack_file(meta)
         out.append({
             "pack": pack_name,
             "model_key": meta["key"],
-            "size_gb": round(meta["bytes"] / 1e9, 2),
+            "size_gb": round(nbytes / 1e9, 2),
             "match_pct": meta["match_pct"],
             "installed": installed,
         })
@@ -277,12 +314,12 @@ def detect_installed_model(preferred_pack: str | None = None) -> dict:
     for pack_name in order:
         if installed_map.get(pack_name):
             meta = PACK_CATALOG[pack_name]
-            fpath = MODELS_DIR / meta["file"]
+            fpath, nbytes, _ = _resolve_pack_file(meta)
             return {
                 "pack": pack_name,
                 "model_key": meta["key"],
                 "file": fpath,
-                "bytes": meta["bytes"],
+                "bytes": nbytes,
                 "sha": meta["sha"],
                 "match_pct": meta["match_pct"],
                 "tokenizer_dir": _resolve_tokenizer_dir(meta["key"]),
@@ -311,10 +348,19 @@ def _port_open(port: int) -> bool:
 
 
 def _read_state() -> dict | None:
-    if not STATE_FILE.is_file():
-        return None
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8-sig"))
+        mt = STATE_FILE.stat().st_mtime_ns
+    except OSError:
+        _STATE_FILE_CACHE["mtime"] = -1
+        _STATE_FILE_CACHE["data"] = None
+        return None
+    if mt == _STATE_FILE_CACHE["mtime"] and _STATE_FILE_CACHE["data"] is not None:
+        return _STATE_FILE_CACHE["data"]
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8-sig"))
+        _STATE_FILE_CACHE["mtime"] = mt
+        _STATE_FILE_CACHE["data"] = data
+        return data
     except Exception:
         return None
 
@@ -322,6 +368,8 @@ def _read_state() -> dict | None:
 def _write_state(data: dict) -> None:
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    _STATE_FILE_CACHE["mtime"] = -1
+    _STATUS_TTL_CACHE["ts"] = 0.0
 
 
 def _find_alive_server() -> tuple[dict | None, psutil.Process | None]:
@@ -337,9 +385,13 @@ def _find_alive_server() -> tuple[dict | None, psutil.Process | None]:
 
 
 def _fetch_json(url: str, timeout: float = 1.2) -> dict | None:
+    """Direct loopback HTTP fetch (immune to HTTP_PROXY) with urllib fallback for non-loopback URLs."""
     try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.hostname in ("127.0.0.1", "localhost") and parsed.port:
+            return _fetch_backend_json(parsed.port, parsed.path or "/", timeout=timeout)
         with urllib.request.urlopen(url, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8", errors="ignore"))
+            return json.loads(r.read())
     except Exception:
         return None
 
@@ -530,7 +582,10 @@ def _get_cached_models(pid: int | None, port: int) -> list[str]:
     return []
 
 
-def get_status() -> dict:
+def get_status(force: bool = False) -> dict:
+    now_m = time.monotonic()
+    if not force and _STATUS_TTL_CACHE["data"] is not None and (now_m - _STATUS_TTL_CACHE["ts"]) < 0.4:
+        return _STATUS_TTL_CACHE["data"]
     hw = _detect_hardware_static()
     st, proc = _find_alive_server()
     mdl = detect_installed_model(preferred_pack=(st or {}).get("pack"))
@@ -566,11 +621,14 @@ def get_status() -> dict:
         _MODELS_CACHE["models"] = []
 
     vm = psutil.virtual_memory()
-    disk = shutil.disk_usage(str(ROOT))
+    if (now_m - _DISK_CACHE["ts"]) >= 30.0 or _DISK_CACHE["ts"] == 0.0:
+        _DISK_CACHE["free_gb"] = round(shutil.disk_usage(str(ROOT)).free / (1024**3), 1)
+        _DISK_CACHE["ts"] = now_m
     cpu_pct = psutil.cpu_percent(interval=None)
     engine_ok = ENGINE_EXE.is_file()
+    eng_ver = _read_engine_version()
 
-    return {
+    res = {
         "state": state_str,
         "pid": proc.pid if proc else None,
         "pack": mdl["pack"],
@@ -609,7 +667,7 @@ def get_status() -> dict:
             "ram_used_gb": round((vm.total - vm.available) / (1024**3), 1),
             "ram_total_gb": round(vm.total / (1024**3), 1),
             "ram_pct": round(vm.percent, 1),
-            "disk_free_gb": round(disk.free / (1024**3), 1),
+            "disk_free_gb": _DISK_CACHE["free_gb"],
         },
         "files": {
             "model_ok": mdl["ok"],
@@ -621,11 +679,15 @@ def get_status() -> dict:
             "model_size_gb": round(mdl["bytes"] / 1e9, 2),
             "installed_packs": list_installed_packs(),
             "engine_ok": engine_ok,
-            "engine_version": f"strata-inkling 0.1.66 ({hw['backend'].upper()})",
+            "engine_version": f"strata-inkling {eng_ver} ({hw['backend'].upper()})",
+            "engine_semver": eng_ver,
         },
         "gateway": _GATEWAY_REF[0].status() if _GATEWAY_REF else None,
         "warnings": _check_conflicts(port),
     }
+    _STATUS_TTL_CACHE["ts"] = now_m
+    _STATUS_TTL_CACHE["data"] = res
+    return res
 
 
 def _verify_engine_integrity() -> str | None:
@@ -739,25 +801,40 @@ def start_model(params: dict) -> dict:
             "--kv", kv,
             "--draft", draft_arg,
         ]
+        if mode == "dspark":
+            # Strata 0.1.70+ adaptive drafting: turns off drafting for 40 steps when gain < 0.93
+            # (lifts CJK 8.3 -> 18.6 tok/s while keeping JSON 39.4 / coding 35.3 / agent 42.5 tok/s).
+            args.append("--draft-adapt")
         if IS_MAC or chunk != 512:
             args += ["--chunk", str(chunk)]
-        vis_file = MODELS_DIR / "Inkling-2-Mini-Vision.strata"
-        if vis_file.is_file() and (IS_MAC or params.get("vision")):
-            args += ["--vision", str(vis_file)]
+        for vis_name in ("Inkling-2-Mini-Vision-v2.strata", "Inkling-2-Mini-Vision.strata"):
+            vis_file = MODELS_DIR / vis_name
+            if vis_file.is_file() and (IS_MAC or params.get("vision")):
+                args += ["--vision", str(vis_file)]
+                break
 
         # Empirically optimal default temperature: 1.0 for pure decode / high-BW Mac; 0.2 for DSpark burst on base M5 & RDNA2
         default_temp = 1.0 if (mode != "dspark" or hw.get("is_high_bw_mac")) else 0.2
-        engine_env: dict[str, str] = {}
+        engine_env: dict[str, str] = {
+            # Native upstream Strata 0.1.72+ default thinking level = off ("none") for short-budget API compatibility
+            "STRATA_INKLING_EFFORT": "none",
+        }
         if IS_MAC:
-            # Empirically validated on Apple M5 24 GB:
-            # - SPIN=1 yields +7%..+17% higher throughput vs SPIN=0
-            # - Safe math (default) beats fast math in both accuracy and throughput
-            # - 600s GPU keep-alive window keeps 13.36 GiB weights pinned hot across Agent pauses (auto-pauses on memory pressure)
-            engine_env = {
+            # Empirically validated on Apple M5 24 GB (Strata 0.1.72 Metal 4 MPP):
+            # - Native FP16 KV + chunk 1024 + SPIN=1 delivers 32.1-32.9 tok/s decode & 478-486 p/s prefill
+            # - KEEP_MAPPED_PAGES=1 keeps mmap weights resident across turns (faster boot & agent prefill)
+            # - 600s GPU keep-alive window keeps weights hot across Agent pauses (auto-pauses on memory pressure)
+            engine_env.update({
                 "STRATA_METAL_SPIN": "1",
                 "STRATA_METAL_KEEPALIVE_MS": "250",
                 "STRATA_METAL_KEEPALIVE_WINDOW_S": "600",
-            }
+                "STRATA_INK_KEEP_MAPPED_PAGES": "1",
+            })
+            # Strata 0.1.72 Metal defaults drafting to DFlash 2 (16 KiB SQv2-20 on M5 Max >=64 GiB only);
+            # for SQ-10/SQ-15 or <=24 GiB Macs, explicitly select the embedded DSpark drafter when burst mode is requested.
+            is_sq20_v2 = mdl["file"].name == "Inkling-2-Mini-SQv2-20.strata"
+            if mode == "dspark" and not (is_sq20_v2 and hw.get("is_high_bw_mac") and int(hw.get("gpu_vram_gb") or 0) >= 64):
+                engine_env["STRATA_INK_DRAFTER"] = "dspark"
         cfg = {
             "exe": str(ENGINE_EXE),
             "args": args,
@@ -787,6 +864,7 @@ def start_model(params: dict) -> dict:
         env = dict(os.environ)
         env["PYTHONUTF8"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        env["STRATA_INKLING_EFFORT"] = "none"
 
         out_f = open(stdout_log, "w", encoding="utf-8")
         err_f = open(stderr_log, "w", encoding="utf-8")
@@ -847,7 +925,8 @@ def start_model(params: dict) -> dict:
             _GATEWAY_REF[0].invalidate_cache()
         _MODELS_CACHE["key"] = None
         _CFG_DEFAULTS_CACHE["sig"] = None
-        return {"ok": True, "pid": proc.pid, "notes": tuning_notes, "status": get_status()}
+        _STATUS_TTL_CACHE["ts"] = 0.0
+        return {"ok": True, "pid": proc.pid, "notes": tuning_notes, "status": get_status(force=True)}
 
 
 def stop_model() -> dict:
@@ -895,7 +974,10 @@ def stop_model() -> dict:
 
         if _GATEWAY_REF:
             _GATEWAY_REF[0].invalidate_cache()
-        return {"ok": True, "killed": sorted(set(killed)), "status": get_status()}
+        _STATE_FILE_CACHE["mtime"] = -1
+        _STATE_FILE_CACHE["data"] = None
+        _STATUS_TTL_CACHE["ts"] = 0.0
+        return {"ok": True, "killed": sorted(set(killed)), "status": get_status(force=True)}
 
 
 def _tail_lines(path: Path, max_lines: int, max_bytes: int = 256 * 1024) -> list[str]:
@@ -986,7 +1068,7 @@ class GuiHandler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
     def _send_json(self, obj: dict, status: int = 200) -> None:
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -996,10 +1078,18 @@ class GuiHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_file(self, path: Path, content_type: str) -> None:
-        if not path.is_file():
+        try:
+            mt = path.stat().st_mtime_ns
+        except OSError:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        data = path.read_bytes()
+        key = str(path)
+        cached = _STATIC_FILE_CACHE.get(key)
+        if cached and cached[0] == mt:
+            data = cached[1]
+        else:
+            data = path.read_bytes()
+            _STATIC_FILE_CACHE[key] = (mt, data)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -1179,35 +1269,57 @@ class GuiHandler(BaseHTTPRequestHandler):
             "reasoning_effort": effort,
             "stream": True,
             "stream_options": {"include_usage": True},
-        }).encode("utf-8")
+        }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.send_header("Connection", "keep-alive")
         self.end_headers()
-        self.close_connection = True
+
+        def _write_sse(data: bytes) -> None:
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
+            self.wfile.flush()
 
         t0 = time.perf_counter()
         t_first = None
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{port}/v1/chat/completions",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-        )
+        conn = None
+        reusable = False
         try:
-            with urllib.request.urlopen(req, timeout=240) as resp:
-                for raw in resp:
-                    line = raw.decode("utf-8", errors="ignore").strip()
-                    if not line.startswith("data:"):
+            conn, resp = _GUI_POOL.request(
+                int(port),
+                "POST",
+                "/v1/chat/completions",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=240.0,
+            )
+            read_fn = resp.read1 if hasattr(resp, "read1") else resp.read
+            tail_buf = b""
+            done_seen = False
+            while True:
+                raw_chunk = read_fn(16384)
+                if not raw_chunk:
+                    break
+                if done_seen:
+                    continue
+                lines = (tail_buf + raw_chunk).split(b"\n")
+                tail_buf = lines.pop()
+                batch_out: list[bytes] = []
+                for raw in lines:
+                    if not raw.startswith(b"data:"):
                         continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]":
+                    data_b = raw[5:].strip()
+                    if not data_b:
+                        continue
+                    if data_b == b"[DONE]":
                         done_ev = {"done": True, "elapsed_s": round(time.perf_counter() - t0, 2)}
-                        self.wfile.write(f"data: {json.dumps(done_ev)}\n\n".encode("utf-8"))
-                        self.wfile.flush()
+                        batch_out.append(b"data: " + json.dumps(done_ev, separators=(",", ":")).encode("utf-8") + b"\n\n")
+                        done_seen = True
                         break
-                    ev = json.loads(data_str)
+                    ev = json.loads(data_b)
                     out: dict = {}
                     ch = ev.get("choices") or []
                     if ch:
@@ -1227,15 +1339,28 @@ class GuiHandler(BaseHTTPRequestHandler):
                     if ev.get("timings"):
                         out["timings"] = ev["timings"]
                     if out:
-                        self.wfile.write(f"data: {json.dumps(out, ensure_ascii=False)}\n\n".encode("utf-8"))
-                        self.wfile.flush()
+                        batch_out.append(b"data: " + json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n\n")
+                if batch_out:
+                    _write_sse(b"".join(batch_out))
+            reusable = (not resp.will_close) and resp.isclosed()
         except Exception as e:
             err_ev = {"error": str(e)}
             try:
-                self.wfile.write(f"data: {json.dumps(err_ev, ensure_ascii=False)}\n\n".encode("utf-8"))
-                self.wfile.flush()
+                _write_sse(b"data: " + json.dumps(err_ev, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n\n")
             except Exception:
-                pass
+                self.close_connection = True
+        finally:
+            if conn is not None:
+                if reusable:
+                    _GUI_POOL.release(int(port), conn)
+                else:
+                    _GUI_POOL.discard(conn)
+            if not self.close_connection:
+                try:
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                except Exception:
+                    self.close_connection = True
 
 
 def open_app_window(url: str) -> None:

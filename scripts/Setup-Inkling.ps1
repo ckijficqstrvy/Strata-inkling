@@ -3,8 +3,8 @@
     [string]$EngineFlavor = 'auto',
     [ValidateSet('auto', 'SQ-10', 'SQ-15', 'SQ-20')]
     [string]$ModelPack = 'auto',
-    [string]$StrataRelease = 'v0.2.20',
-    [string]$EngineVersion = '0.1.66',
+    [string]$StrataRelease = 'v0.2.24',
+    [string]$EngineVersion = '0.1.72',
     [int]$BackendPort = 8081,
     [int]$GatewayPort = 11435,
     [switch]$WithVision,
@@ -58,7 +58,7 @@ if ($ModelPack -eq 'auto') {
 $packMeta = @{
     'SQ-10' = @{ file = 'Inkling-2-Mini-SQ-10.strata'; bytes = 10471526400; sha = 'ac4d452ad03e4930abd9d46f9c5eec22b2f75a1da45a1e49bd24ccd58b065934'; needGb = 13 }
     'SQ-15' = @{ file = 'Inkling-2-Mini-SQ-15.strata'; bytes = 14348316672; sha = '2ea32eed533afba257e2cbee7b073dc2c3da80fe55d1d2d794779b5498e30737'; needGb = 17 }
-    'SQ-20' = @{ file = 'Inkling-2-Mini-SQ-20.strata'; bytes = 19346685952; sha = '0bbfd52344f0dd4779a7807b5f73554a812f24c035e6877b63cd0d499f7e1b97'; needGb = 22 }
+    'SQ-20' = @{ file = 'Inkling-2-Mini-SQv2-20.strata'; bytes = 19374768128; sha = '429671f8eb5b50e593856e6eb82ebb7da9d1f07e99b553438b196f72cc86a6d6'; needGb = 22 }
 }[$ModelPack]
 
 $isRdna2 = ($EngineFlavor -eq 'hip-rdna2')
@@ -112,8 +112,13 @@ function Assert-FileSha256([string]$FilePath, [string]$ExpectedSha, [string]$Lab
 $engineExe = Join-Path $root 'engine\strata-inkling.exe'
 $engineArchiveName = "strata-inkling-$EngineVersion-windows-x86_64-$EngineFlavor.tar.gz"
 $engineArchive = Join-Path $root "downloads\$engineArchiveName"
-if (!(Test-Path $engineExe)) {
-    Write-Host "[1/6] Downloading strata-inkling ($EngineFlavor)..." -ForegroundColor Yellow
+$curEngVer = ''
+$buildJsonPath = Join-Path $root 'engine\BUILD.json'
+if (Test-Path $buildJsonPath) {
+    try { $curEngVer = [string](Get-Content $buildJsonPath -Raw | ConvertFrom-Json).version } catch {}
+}
+if (!(Test-Path $engineExe) -or ($curEngVer -ne $EngineVersion)) {
+    Write-Host "[1/6] Downloading strata-inkling $EngineVersion ($EngineFlavor)..." -ForegroundColor Yellow
     $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/$engineArchiveName"
     & curl.exe -fSL -C - --retry 5 --connect-timeout 30 $url -o $engineArchive
     if ($LASTEXITCODE -ne 0) { throw "Failed to download strata-inkling engine." }
@@ -122,7 +127,7 @@ if (!(Test-Path $engineExe)) {
     }
     & tar.exe -xzf $engineArchive -C (Join-Path $root 'engine')
 } else {
-    Write-Host "[1/6] strata-inkling.exe already installed." -ForegroundColor Green
+    Write-Host "[1/6] strata-inkling.exe $EngineVersion already installed." -ForegroundColor Green
 }
 
 # 4. Download & extract strata-control (bundled Python 3.12 + serve/server.py)
@@ -130,8 +135,8 @@ $python = Join-Path $root 'control\python\python.exe'
 $pythonw = Join-Path $root 'control\python\pythonw.exe'
 $controlArchiveName = "strata-control-$EngineVersion-windows-x86_64.zip"
 $controlArchive = Join-Path $root "downloads\$controlArchiveName"
-if (!(Test-Path $python)) {
-    Write-Host "[2/6] Downloading strata-control (with bundled Python 3.12)..." -ForegroundColor Yellow
+if (!(Test-Path $python) -or ($curEngVer -ne $EngineVersion)) {
+    Write-Host "[2/6] Downloading strata-control $EngineVersion (with bundled Python 3.12)..." -ForegroundColor Yellow
     $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/$controlArchiveName"
     & curl.exe -fSL -C - --retry 5 --connect-timeout 30 $url -o $controlArchive
     if ($LASTEXITCODE -ne 0) { throw "Failed to download strata-control." }
@@ -140,7 +145,7 @@ if (!(Test-Path $python)) {
     }
     & tar.exe -xf $controlArchive -C (Join-Path $root 'control')
 } else {
-    Write-Host "[2/6] strata-control already installed." -ForegroundColor Green
+    Write-Host "[2/6] strata-control $EngineVersion already installed." -ForegroundColor Green
 }
 
 # Cryptographically verify extracted engine Ed25519 signature & full SHA-256 manifest (covers all GPU flavors)
@@ -209,7 +214,7 @@ if (Test-Path (Join-Path $root 'gui\make_icon.py')) {
 }
 
 $fastArgs = @('--native', $modelFile, '--max-context', '32768', '--kv', $defaultKv, '--draft', $defaultDraft)
-$dsparkArgs = @('--native', $modelFile, '--max-context', '32768', '--kv', $defaultKv, '--draft', 'dspark')
+$dsparkArgs = @('--native', $modelFile, '--max-context', '32768', '--kv', $defaultKv, '--draft', 'dspark', '--draft-adapt')
 if ($WithVision -and (Test-Path (Join-Path $modelDir 'Inkling-2-Mini-Vision.strata'))) {
     $visPath = Join-Path $modelDir 'Inkling-2-Mini-Vision.strata'
     $fastArgs += @('--vision', $visPath)
@@ -233,6 +238,7 @@ $baseCfg = @{
     sampling = @{ temperature = 1.0 }
     fit_max_tokens = $true
     open_browser = $true
+    env = @{ STRATA_INKLING_EFFORT = 'none' }
 }
 $baseCfg | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'strata-inkling-sq10.json') -Encoding utf8
 
@@ -252,9 +258,13 @@ if (!(Test-Path $gwCfgPath)) {
         api_key = ''
         auto_wake = $true
         idle_unload_min = 0
+        default_reasoning_effort = 'none'
+        force_reasoning_effort = $false
+        default_pack = $ModelPack
         default_mode = 'fast'
         default_context = 32768
         default_kv = $defaultKv
+        default_chunk = 512
         backend_port = $BackendPort
     } | ConvertTo-Json -Depth 3 | Set-Content $gwCfgPath -Encoding utf8
 }

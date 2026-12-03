@@ -1,14 +1,28 @@
-# Strata Inkling-2-Mini 本機專案（一鍵安裝 + GUI 控制台 + Open Agent Gateway）
+# Strata Inkling-2-Mini 本機部署專案（Strata v0.2.24 · GUI 控制台 · Open Agent Gateway）
 
-針對 **Windows（AMD RX 6700 XT 12 GB RDNA2 `gfx1031` / RX 7000–9000 / NVIDIA CUDA）** 與 **macOS Apple Silicon（MacBook Pro M5 24 GB · Metal 4 MPP）** 雙平台深度實測調校的 **Thinking Machines Inkling-2-Mini（26.4B MoE）** 完整本機部署方案，內建：
-- **一鍵自動安裝與下載腳本**（Windows `Install.cmd` / macOS `./install-mac.sh`：自動偵測硬體、選擇最佳 `SQ-10`/`SQ-15`/`SQ-20` 量化包、SHA-256 校驗＋32 MiB 分塊自動修復）
-- **無黑框現代化圖形控制台**（Windows `Inkling-2-Mini 控制台.lnk` / macOS `Inkling-2-Mini 控制台.app`）
-- **原生多段思考深度支援**：整合 `scripts/patch_inkling_thinking.py` 解鎖 `Inkling-2-Mini` 原生 `reasoning_effort`（`none / low / medium / high`）；外部 API 未指定時預設為 `none`（最快回應且相容短 `max_tokens` Agent），在 Strata Web Chat 設定、GUI 測速區或 API 傳入 `reasoning_effort` / `enable_thinking` 時可即時切換思考深度
-- **低延遲開放 Agent 閘道**（單一埠口預設 `11435`，同時相容 **OpenAI / Ollama / LM Studio / Anthropic** 四大協定，內建 Keep-Alive 連線池、`TCP_NODELAY`、JIT 自動喚醒載入與閒置釋放記憶體）
+針對 **macOS Apple Silicon（MacBook Pro M5 24 GB · Metal 4 MPP）** 與 **Windows（AMD RX 6700 XT 12 GB RDNA2 `gfx1031` / RX 7000–9000 / NVIDIA CUDA）** 雙平台深度實測與五輪極限調校的 **Thinking Machines Inkling-2-Mini（26.4B-A3.4B MoE）** 本機部署方案，基於最新上游 **Strata `v0.2.24`（引擎與控制層 `0.1.72`）**。
+
+### 核心特色
+- **一鍵安裝、自動升級與密碼學驗簽**：Windows `Install.cmd`／macOS `./install-mac.sh` 自動偵測硬體、選擇最佳量化包（`SQ-10` / `SQ-15` / `SQ-20 v2`），下載後驗證 **Ed25519 簽章＋全檔 SHA-256**，並支援單次掃描 32 MiB HTTP-Range 分塊自修復與版本自動就地升級。
+- **無黑框現代化圖形控制台**：Windows `Inkling-2-Mini 控制台.lnk`／macOS `Inkling-2-Mini 控制台.app`（預設以輕量 Safari 開啟，避開 Chrome 佔用 4 GB 統一記憶體），內建量化包即時切換、效能遙測、即時串流測速、DNS Rebinding / CSRF / CSP 本機安全防護。
+- **完整 7 級原生思考深度控制**：全面支援 `none / minimal / low / medium / high / xhigh / max`（對應模型原生 `0 / 0.1 / 0.2 / 0.7 / 0.9 / 0.99`）。於 Strata `0.1.72` 透過原生 `STRATA_INKLING_EFFORT=none` 運作（並保留 `scripts/patch_inkling_thinking.py` v3 自動偵測相容舊版 `0.2.20`），未指定時預設 `none` 避免短 `max_tokens` Agent 耗盡額度，支援跨協定參數解析與 Magpie `/v1/models` 推理解碼能力宣告。
+- **微秒級 Open Agent API 閘道（預設埠口 `11435`）**：單一埠口同時相容 **OpenAI / Ollama / LM Studio / Anthropic** 四大協定；內建常駐 `ThreadPoolExecutor`、HTTP/1.1 Keep-Alive 連線池、預序列化目錄快取、零重序列 `stream_options` 拼接、零配置 SSE 轉發、JIT 自動喚醒、閒置自動釋放記憶體與視覺輸入 SSRF 防護。
+- **內建跨機 Tailscale 路由 Skill**：隨附 [`.agents/skills/local-llm-routing/`](.agents/skills/local-llm-routing/SKILL.md)，讓外部 Mac / Linux / WSL 裝置可經 Tailscale 在 Windows 12 GB GPU 上安全互斥切換 **Scenario 1（LM Studio Bonsai 2.5 27B）** 與 **Scenario 2（Strata Inkling-2-Mini Gateway）**。
 
 ---
 
-## 一鍵安裝與下載（Windows + macOS Apple Silicon M1–M5 雙平台）
+## 一、一鍵安裝與升級（Windows + macOS Apple Silicon）
+
+### macOS Apple Silicon（M1–M5 · Metal 4 MPP 原生加速）
+```bash
+git clone https://github.com/ckijficqstrvy/Strata-inkling.git
+cd Strata-inkling
+./install-mac.sh
+```
+- **自動升級與驗簽**：若已安裝舊版（如 `0.1.66`），重新執行 `./install-mac.sh --skip-model --no-launch` 即可自動下載並升級至 **Strata `v0.2.24`（`0.1.72`）**，通過 Ed25519 簽章與完整 SHA-256 驗證後才移除 Gatekeeper 隔離屬性。
+- **依記憶體自動匹配量化包**：16 GB → `SQ-10`（10.47 GB）；24 GB → `SQ-15`（14.35 GB，日常亦可在 GUI 切換至最速 `SQ-10`）；32 GB+ → 無損 `SQ-20 v2`（19.37 GB，16 KiB 對齊版 `Inkling-2-Mini-SQv2-20.strata`）。
+- **Apple Silicon `0.1.72` 極速預設參數**：基礎版 M1–M5 預設採用 **`--kv fp16 --draft off --chunk 1024 --max-context 32768`**，搭配 `STRATA_METAL_SPIN=1`、`STRATA_INK_KEEP_MAPPED_PAGES=1`、`STRATA_INKLING_EFFORT=none`、`STRATA_METAL_KEEPALIVE_WINDOW_S=600` 與 `caffeinate` 防休眠；SQ-10 日常全場景達 **32.1–32.9 tok/s**、9.6K 長文 Prefill 達 **477.9 p/s**、多輪 Agent 前綴複用加速 **24.6×**。
+- **進階參數**：`./install-mac.sh --pack SQ-10 --vision --lan --no-launch`。
 
 ### Windows（AMD RX 6000/7000/9000 HIP / NVIDIA CUDA）
 ```bat
@@ -16,217 +30,176 @@ git clone https://github.com/ckijficqstrvy/Strata-inkling.git
 cd Strata-inkling
 Install.cmd
 ```
-
-`Install.cmd`（呼叫 `scripts\Setup-Inkling.ps1`）會自動完成：
-1. **自動偵測顯卡**：自動匹配 `hip-rdna2`（RX 6000）、`hip-rdna3`（RX 7000）、`hip-rx9070`（RX 9000 / R9700）、`hip-strix`（Strix Halo）或 `cuda-cuda12`（NVIDIA），並選擇最適合的 `SQ-10` / `SQ-15` / `SQ-20` 量化包與最佳調校參數。
-2. **續傳下載＋自動分塊修復校驗**：自動下載 Strata v0.2.20（`strata-inkling 0.1.66` + `strata-control` 內建 Python 3.12）與 10.47 GB 模型權重，透過 `scripts\Verify-Download.py` 驗證全檔 SHA-256；若傳輸發生單點位元錯誤，自動只針對損毀的 32 MiB 區塊進行 Range 二次共識修復，免整份重抓。
-3. **自動完成配置**：建置 o200k tokenizer、執行 GPU `--selfcheck`、產生調校設定檔、圖示與無黑框捷徑 **`Inkling-2-Mini 控制台.lnk`** 並自動開啟圖形介面。
-
-> 進階參數範例（PowerShell）：
-> - 加裝看圖 Vision 模組：`.\scripts\Setup-Inkling.ps1 -WithVision -LaunchGui`
-> - 指定下載 SQ-15（16 GB+ 顯卡）：`.\scripts\Setup-Inkling.ps1 -ModelPack SQ-15 -LaunchGui`
-> - 預先開啟區網連線：`.\scripts\Setup-Inkling.ps1 -LanAccess -LaunchGui`
-
-### macOS Apple Silicon（MacBook Pro M5 24 GB · Metal 4 MPP 原生加速）
-```bash
-git clone https://github.com/ckijficqstrvy/Strata-inkling.git
-cd Strata-inkling
-./install-mac.sh
-```
-- **自動匹配最佳量化包**：24 GB 統一記憶體（如 MacBook Pro M5）自動下載 **`SQ-15`（14.35 GB，與原版 top-1 一致率 96.68%）**；32 GB+ 自動下載無損 **`SQ-20`（19.35 GB）**；16 GB 自動下載 **`SQ-10`（10.47 GB）**。
-- **獨立 Metal 4 MPP 引擎**：自動下載 `strata-inkling-0.1.66-macos-arm64-metal.tar.gz`（內嵌 Metal 4 `mpp::tensor_ops::matmul2d` M5 神經加速器核心，免裝驅動，需 macOS 15+）與 `strata-control` macOS arm64 版，並自動移除 macOS Gatekeeper 隔離屬性。
-- **依晶片頻寬自動調校**：基礎版 M1–M5（≤24 GB）預設採用 **`--kv fp8 --draft off --chunk 1024 --max-context 32768`**（搭配 `STRATA_METAL_SPIN=1`、`STRATA_METAL_KEEPALIVE_WINDOW_S=600` 與 `caffeinate` 防休眠），繁中與 8K 長文比原版開啟 DSpark 快 **2.5–2.8 倍**；`Max`/`Ultra` 高頻寬機型則預設開啟 DSpark。
-- **免終端機啟動（預設 Safari 開啟，避免 Chrome 佔用 4 GB RAM）**：安裝完成會自動產生附原生 `.icns` Retina 圖示的 **`Inkling-2-Mini 控制台.app`**，在 macOS 上預設以輕量 **Safari** 開啟控制面板（避免拉起高耗記憶體的 Chrome），並可在控制台下拉選單直接切換 **`SQ-10` / `SQ-15` / `SQ-20`** 量化包。
-- 進階參數：`./install-mac.sh --pack SQ-15 --vision --lan`（可加裝 0.64 GB 看圖 Vision 模組、改裝更輕快的 `--pack SQ-10`，或預先開放區網連線）。
+- **自動偵測顯卡與升級**：自動匹配 `hip-rdna2`（RX 6000）、`hip-rdna3`（RX 7000）、`hip-rx9070`（RX 9000 / R9700）、`hip-strix`（Strix Halo）或 `cuda-cuda12`/`cuda-cuda13`（NVIDIA），安裝或就地升級至 **Strata `v0.2.24`（`0.1.72`）** 並執行 Ed25519 簽章＋檔案清單 SHA-256 驗證。
+- **顯卡專屬預設**：RX 6700 XT 12 GB（RDNA2）預設 **`--kv k8v8 --draft off --max-context 32768`**（64K 自動切換 `k8v4` 守住 100% VRAM）；RDNA3/R9700/NVIDIA 則依顯存自動啟用 FP8 KV 與自適應草稿（`--draft-adapt`）。
+- **進階參數（PowerShell）**：
+  - 加裝 Vision 看圖模組：`.\scripts\Setup-Inkling.ps1 -WithVision -LaunchGui`
+  - 指定量化包：`.\scripts\Setup-Inkling.ps1 -ModelPack SQ-15 -LaunchGui`
+  - 預先開放區網／Tailscale：`.\scripts\Setup-Inkling.ps1 -LanAccess -LaunchGui`
 
 ---
 
-## 日常操作（免開終端機）
+## 二、日常操作與 Open Agent API 閘道
 
-- **🌟 圖形控制台（推薦）**：
-  - Windows：雙擊 **`Inkling-2-Mini 控制台.lnk`**
-  - macOS：雙擊 **`Inkling-2-Mini 控制台.app`**（或執行 `./start-mac.command`）
-  - 集中操作模型啟停、切換速度模式與 `--chunk` 分塊、開關開放 Agent 接口、即時串流測速、監控記憶體壓力與查看日誌。
-- **獨立無頭 Agent 閘道（選用）**：Windows 執行 `Start-Gateway.cmd`、macOS 執行 `./start-gateway-mac.command`，可單獨在背景啟動開放 API 閘道（收到外部 Agent 請求自動喚醒載入模型）。
+### 啟動方式
+- **圖形控制台（推薦）**：雙擊 Windows `Inkling-2-Mini 控制台.lnk` 或 macOS `Inkling-2-Mini 控制台.app`（或執行 `./start-mac.command`），管理介面預設監聽 `http://127.0.0.1:8088`。
+- **無頭獨立閘道**：執行 `Start-Gateway.cmd`（Windows）或 `./start-gateway-mac.command`（macOS），平時可 0 顯存待機、收到外部 Agent 請求自動 JIT 喚醒載入。
+- **端對端健康與測速檢查**：`control/python/bin/python3 scripts/Check-Inkling.py [backend_port] [gateway_port]`（直連 loopback，不受系統 `HTTP_PROXY` 干擾）。
 
----
+### 多協定 API 端點（單埠預設 `11435`，避開 Ollama `11434` 與 LM Studio `1234`）
 
-## 開放 Agent API 閘道（讓其他 Agent 像接 LM Studio / Ollama 一樣使用）
-
-開放閘道預設監聽 **`http://127.0.0.1:11435`**（刻意避開 Ollama `11434` 與 LM Studio `1234`），可在 GUI「🌐 開放 Agent 接口」分頁一鍵切換至區網／Tailscale（`0.0.0.0`）、更改埠口、設定 API Key、開啟 **JIT 自動喚醒** 與 **閒置自動釋放顯存／記憶體**。
-
-| 協定 / 用戶端 | Base URL | 支援端點 | 推薦填寫 Model 名稱 |
+| 協定 / 用戶端 | Base URL | 支援端點 | 推薦 Model ID |
 |---|---|---|---|
-| **OpenAI / LM Studio**（Cline、Roo Code、Cursor、Continue、Cherry Studio、Open WebUI、LangChain、CrewAI、AutoGen、n8n、Dify） | `http://127.0.0.1:11435/v1` | `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/api/v0/models` | `inkling-2-mini-sq-15` *(Mac)* / `inkling-2-mini-sq-10` *(Win 12GB)* |
-| **Ollama 相容**（任何支援 Ollama Provider 的 Agent、Open WebUI、Continue、`ChatOllama`） | `http://127.0.0.1:11435` | `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate` | `inkling-2-mini:latest` |
-| **Anthropic**（Claude Code、Anthropic SDK） | `http://127.0.0.1:11435` | `/v1/messages` | `inkling-2-mini-sq-15` *(Mac)* / `inkling-2-mini-sq-10` *(Win 12GB)* |
-| **Strata 內建網頁聊天室** | `http://127.0.0.1:8081` | 瀏覽器直接開聊 | — |
+| **OpenAI / LM Studio**（Cline、Roo Code、Cursor、Continue、Cherry Studio、Open WebUI、Magpie、LangChain） | `http://127.0.0.1:11435/v1` | `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/api/v0/models`, `/props` | `inkling-2-mini-sq-10` / `inkling-2-mini` |
+| **Ollama 相容**（Open WebUI、Continue、`ChatOllama`） | `http://127.0.0.1:11435` | `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate` | `inkling-2-mini:latest` |
+| **Anthropic**（Claude Code、Anthropic SDK） | `http://127.0.0.1:11435` | `/v1/messages`, `/v1/messages/count_tokens` | `inkling-2-mini-sq-10` / `inkling-2-mini` |
+| **Strata 原生網頁聊天室** | `http://127.0.0.1:8081` | 瀏覽器直接開聊（內建多段思考切換與歷史紀錄） | — |
 
-### Agent 串接範例
+### 思考深度與跨協定呼叫範例
+Gateway 支援在 GUI「🌐 開放 Agent 接口」設定全域預設思考深度或強制覆蓋，也接受外部請求以 `reasoning_effort`、`thinking_level`、`enable_thinking`、Ollama `think`、Anthropic `thinking` / `output_config.effort` 或 HTTP Header `X-Thinking-Level` 即時指定：
 
-**Python (OpenAI SDK / LangChain / CrewAI)**
 ```python
 from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:11435/v1", api_key="local")
-resp = client.chat.completions.create(
-    model="inkling-2-mini-sq-15",  # Windows 12 GB 可填 inkling-2-mini-sq-10，或統一填 inkling-2-mini
-    messages=[{"role": "user", "content": "Hello!"}],
-    temperature=1.0,
-    max_tokens=1024,
+
+# 預設快速直答（reasoning_effort="none"）
+fast = client.chat.completions.create(
+    model="inkling-2-mini",
+    messages=[{"role": "user", "content": "請用繁體中文一句話說明 KV Cache。"}],
+    max_tokens=256,
 )
-print(resp.choices[0].message.content)
+
+# 按需開啟思考深度：none | minimal | low | medium | high | xhigh | max
+deep = client.chat.completions.create(
+    model="inkling-2-mini",
+    messages=[{"role": "user", "content": "找出這段 async 程式的死鎖原因。"}],
+    extra_body={"reasoning_effort": "medium"},
+    max_tokens=2048,
+)
 ```
 
-**Ollama API（`curl` / `ChatOllama`）**
 ```bash
-curl http://127.0.0.1:11435/api/chat -d '{
-  "model": "inkling-2-mini:latest",
-  "messages": [{"role": "user", "content": "請用繁體中文打招呼"}],
-  "stream": false
-}'
-```
-
-**Claude Code（Anthropic API）**
-```bash
-# macOS / Linux (zsh/bash)
+# Claude Code（Anthropic API）
 export ANTHROPIC_BASE_URL="http://127.0.0.1:11435"
 export ANTHROPIC_API_KEY="local"
+export ANTHROPIC_MODEL="inkling-2-mini"
 ```
-```powershell
-# Windows (PowerShell)
-$env:ANTHROPIC_BASE_URL = "http://127.0.0.1:11435"
-$env:ANTHROPIC_API_KEY  = "local"
-```
+
+### 安全加固機制
+- **引擎與模型完整性**：啟動前以 `strata_control.engine_component` 驗證引擎 Ed25519 簽章與檔案雜湊；模型與 tokenizer 檔皆有固定 SHA-256 校驗；`gateway-config.json` 於類 Unix 系統自動鎖定權限 `0600`。
+- **本機控制台防禦**：嚴格檢查 `Host`（防 DNS Rebinding）、`Origin` / `Sec-Fetch-Site` + `X-Inkling-GUI: 1` 自訂標頭（防 CSRF），並附加完整 `Content-Security-Policy`、`X-Frame-Options: DENY` 與 XSS 跳脫。
+- **對外閘道防護**：支援直接綁定單一 Tailscale IP（`100.x.y.z`）；API Key 採固定時間比對 `hmac.compare_digest` 並具暴力嘗試限流；請求體上限 32 MiB、並發上限 32；對 OpenAI / Anthropic / Ollama 圖片欄位強制僅允許 inline base64 `data:image/...`（含 `\u` 跳脫防禦），封鎖本機檔案路徑洩漏與 SSRF。
 
 ---
 
-## 雙平台實測效能總覽（Windows RX 6700 XT vs macOS Apple M5）
+## 三、歷次優化演進紀錄與對比總表（Round 1 → Round 5）
 
-兩台實測主機分別採用各自最匹配的量化包（Windows 12 GB VRAM 採 `SQ-10`；macOS 24 GB 統一記憶體採更高品質的 `SQ-15`），調校後橫向對比如下：
+本專案歷經五輪系統性實測、瓶頸剖析與重構，每一輪的具體優化內容與量化收益如下：
 
-| 指標項目 | Windows · AMD RX 6700 XT (12 GB VRAM) | macOS · Apple M5 (24 GB 統一記憶體) | 跨平台亮點對比 |
+### 歷次優化迭代總覽
+
+| 輪次 / 階段 | 對應版本與提交 | 核心瓶頸診斷 | 具體優化措施 | 關鍵量化成效 |
+|---|---|---|---|---|
+| **Round 1**<br>Windows RDNA2 基礎榨乾 | `f4aab81` → `d0240eb`<br>*(2026-11-24 · Strata 0.1.66)* | RX 6700 XT 無 WMMA 矩陣核心；未調校 `fp16 KV + DSpark` 驗證樹開銷達單 token 的 3.3–4×，且 KV 擠佔顯存 | 1. 改採原生 INT8 `--kv k8v8` 避開 RDNA2 軟體 FP8 轉換<br>2. 日常預設 `--draft off`、低溫英文才切 DSpark<br>3. 建立一鍵安裝、32 MiB Range 修復與四協定 Open Agent Gateway | 全場景平均 Decode **`14.4 → 24.95 tok/s (+73%)`**；5.2K 長文 Prefill `~60 → 110.4 p/s`、Decode `~11.5 → 22.7 tok/s`；冷啟動 `11.0s → 8.6s` |
+| **Round 2**<br>Apple M5 移植、Metal 調校與 Gateway 第一輪重構 | `7e8114c` → `b13ca0c` → `b455bad`<br>*(2026-11-24–25 · Strata 0.1.66)* | 1. 基礎版 M5 開啟 DSpark 在繁中／8K 接受率僅 4–10%，速度暴跌至 8.9 tok/s<br>2. Chrome GUI 吃掉 4 GB RAM 觸發 Swap<br>3. 原版 Gateway 每次請求皆跑 `psutil`/`ollama ps` 與新建 TCP，`/health` P95 高達 1.9 秒 | 1. M5 改 `--draft off --chunk 1024`、`STRATA_METAL_SPIN=1`、`KEEPALIVE=600s` + `caffeinate`<br>2. 新增 `SQ-10` 預設與 GUI 量化包切換器，macOS 預設改用 Safari<br>3. Gateway 改寫為 HTTP/1.1 Keep-Alive 連線池、`TCP_NODELAY`、2 秒健康快取、背景非同步衝突掃描與直通 SSE | M5 繁中 **`8.9 → 25.1–26.2 tok/s (+194%)`**、8K 解碼 **`10.1 → 25.2 tok/s (+150%)`**；切 `SQ-10` 再提速 `+14.4%`（`28.08 tok/s`）並省 `3.61 GiB`；Gateway `/health` P95 **`1,911.5 → 0.32 ms`（快 5,973×）**，TTFT 開銷 `+38 → +6 ms` |
+| **Round 3**<br>原生 7 級思考解鎖與多引擎橫評 | `636ea58` → `eb658c4` → `9f9c5e1` → `bcbea54`<br>*(2026-11-25–12-02)* | 1. 上游 `0.2.20` 鎖死 Inkling 思考模式；初期預設 `high` 會讓短 `max_tokens` Agent 燒光額度回傳空內容<br>2. 需驗證 Strata vs Unsloth `llama.cpp` / LM Studio 誰最快 | 1. 迭代 `patch_inkling_thinking.py` 至 v3，Gateway 與 GUI 全面支援 7 級思考與跨協定正規化，預設 `none`<br>2. `/v1/models` 補齊 Magpie 相容 `reasoning` / `supported_reasoning_levels` 欄位<br>3. 完成 Windows 6 套引擎同場實測，確認 Strata `.strata` 綜合勝出並精簡專案 | 兼顧 API 預設極速直答與隨選深度推理；確立 Windows 端 `Strata 0.1.66 HIP + SQ-10`（繁中 39.7 / 寫碼 40.5 tok/s）大幅領先 Vulkan/ROCm GGUF |
+| **Round 4**<br>全面安全加固與系統開銷降載 | `94415ac`<br>*(2026-12-02)* | 1. 本機控制台與開放閘道需防禦瀏覽器 CSRF、DNS Rebinding、視覺 SSRF 與金鑰暴力破解<br>2. `Verify-Download.py` 修復時重複讀檔兩次；GUI 背景輪詢與大日誌檔耗 CPU | 1. 加入 Ed25519 簽章驗證、GUI Host/Origin/CSP 守門、Gateway Vision SSRF 過濾與認證限流<br>2. 單次掃描全檔＋分區 SHA-256、`O(1)` 日誌尾讀、分頁隱藏自動暫停輪詢、多項記憶體快取<br>3. 12 GB 顯卡 64K 自動切 `k8v4`；新增 Tailscale 雙場景路由 Skill | 修復校驗 I/O 減半、64K 避免 WDDM 掉速（維持 VRAM 駐留）、無感安全防護與閒置零輪詢耗電 |
+| **Round 5**<br>Strata `0.1.72` 升級與 Metal / Gateway 極限壓榨 | **本次優化**<br>*(2026-12-03 · Strata v0.2.24 / 0.1.72)* | 1. `0.1.72` 在 Metal 實作軟體 FP8 KV，沿用舊 `--kv fp8` 會觸發軟體反量化掉速 **-29%**（22.78 tok/s）<br>2. `0.1.72` 預設於 Metal 停用非 SQv2-20 的 DSpark<br>3. Gateway 每連線仍新建 OS 執行緒、60 KB 請求補 `stream_options` 會整份重跑 `json.dumps`、Ollama `[DONE]` 提前中斷破壞 Keep-Alive 連線池、GUI 串流受 `HTTP_PROXY` 影響 | 1. 全面升級 `engine/` + `control/` 至 `0.1.72`（修正 SWA 1024 長文 logits、多輪前綴複用、原生 `STRATA_INKLING_EFFORT=none`）<br>2. macOS 預設切換原生硬體 **`--kv fp16`** + `STRATA_INK_KEEP_MAPPED_PAGES=1`；爆發模式自動注入 `STRATA_INK_DRAFTER=dspark --draft-adapt`<br>3. Gateway 改常駐 `ThreadPoolExecutor`、單次寫入 HTTP/1.1＋Date 快取、預序列化位元組快取、C 層級視覺預檢、`stream_options` 零重序列拼接、零配置 SSE 掃描、修復 Ollama/Legacy Keep-Alive 排空<br>4. GUI 串流改直連 `_GUI_POOL` 並快取 `get_status()` / 靜態檔 / 狀態檔 | **Apple M5 SQ-10 六項平均 `25.75 → 32.10–32.25 tok/s (+25.2%)`**（較 `0.1.72 fp8` 快 **+41%**）；9.6K Prefill **`323.2 → 477.9 p/s (+48%)`**、9.6K Decode **`20.3 → 29.2–29.5 tok/s (+45%)`**；自適應 DSpark JSON **`39.4`** / Agent **`42.5 tok/s`**；Gateway `/v1/models` 新連線 **`-47%`**、Ollama TTFT **`-31%`**、`get_status()` P95 **`>1,500×` 加速** |
+
+---
+
+### 跨輪次核心效能比較總表
+
+#### A. Apple M5（24 GB 統一記憶體）推論速度演進對比
+| 優化階段 / 代表組態 | 記憶體 (`TotalAlloc`) | 繁中 (`t=1.0`) | 寫碼 (`t=0.2`) | 數學 (`t=0.0`) | 長文 Prefill | 長文 Decode | 綜合平均 Decode | 爆發上限 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 原始未調校（`0.1.66` SQ-15 + DSpark, `chunk=512`） | 15.40 GiB | 8.9 | 35.6 | 26.3 | 411.3 p/s *(7.9K)* | 10.1 *(7.9K)* | 21.40 tok/s | 35.6 tok/s |
+| Round 2a（`0.1.66` SQ-15 + `draft=off`, `chunk=1024`） | 15.55 GiB | 25.1 | 25.1 | 24.2 | 437.2 p/s *(7.9K)* | 22.5 *(7.9K)* | 24.40 tok/s | 39.9 tok/s *(DSpark)* |
+| Round 2b（`0.1.66` SQ-10 + `draft=off`, `chunk=1024` 同場基準） | 11.93 GiB | 29.6 | 30.0 | 22.8 | 323.2 p/s *(9.6K)* | 20.3 *(9.6K)* | 25.75 tok/s | 33.4 tok/s *(DSpark)* |
+| Round 5 陷阱對照（`0.1.72` SQ-10 + 軟體 `--kv fp8`） | 11.43 GiB | 22.4 | 22.8 | 23.2 | 324.9 p/s *(9.6K)* | 21.2 *(9.6K)* | 22.78 tok/s *(-29%)* | 25.4 tok/s |
+| 🏆 **Round 5 預設（`0.1.72` SQ-10 + 原生 `--kv fp16`, `chunk=1024`）** | 12.09 GiB | **32.7** | **32.8** | **32.3** | **477.9 p/s** *(9.6K)* | **29.2** *(9.6K)* | **32.10 tok/s** | **485.9 p/s** *(2.7K Agent)* |
+| 🏆 **Round 5 省記憶體（`0.1.72` SQ-10 + 原生 `--kv fp16`, `chunk=512`）** | **11.68 GiB** | **32.9** | **32.9** | **32.5** | 441.2 p/s *(9.6K)* | **29.5** *(9.6K)* | **32.25 tok/s** | **24.6×** 多輪前綴複用 |
+| 🚀 **Round 5 爆發（`0.1.72` SQ-10 + `--kv fp16` + `DSpark + adapt`）** | 12.28 GiB | 18.6 | **35.3** | **33.3** | 462.5 p/s *(9.6K)* | 17.5 *(9.6K)* | 29.13 tok/s | **39.4 JSON / 42.5 Agent** |
+| 🏆 **Round 5 高精度（`0.1.72` SQ-15 + 原生 `--kv fp16`, `chunk=1024`）** | 15.70 GiB | **27.3** | **26.8** | 23.7 | 424.0 p/s *(9.6K)* | 20.3 *(9.6K)* | **24.67 tok/s** | 96.68% Top-1 一致率 |
+
+#### B. Open Agent Gateway 與 GUI 控制層延遲演進對比
+| 指標項目 | 原版未優化（Round 1） | 第一輪優化（Round 2–4） | 第二輪極限優化（Round 5） | 累計改善幅度 |
+|---|---:|---:|---:|---:|
+| Gateway `/health` P95（實機端對端） | 1,911.51 ms | 0.32 ms | **0.093 ms** *(Keep-Alive 中位)* | **快 >5,900×** |
+| Gateway `/health` Keep-Alive P50 | 0.55 ms | 0.084 ms | **0.073 ms** | **7.5× 快** |
+| Gateway `/v1/models` Keep-Alive P50 | 1.07 ms | 0.111 ms | **0.073 ms** | **14.7× 快** |
+| Gateway `/v1/models` 新連線 NewTCP P50 | — | 0.208 ms | **0.111 ms** | **-47%（執行緒池）** |
+| Gateway `/api/tags` 新連線 NewTCP P50 | — | 0.173 ms | **0.115 ms** | **-34%** |
+| OpenAI 60 KB 串流補 `stream_options` 額外開銷 | +38.0 ms *(TTFT)* | 2.890 ms *(200 tok 總計)* | **2.724 ms** *(與零改寫透傳持平)* | **消除 60 KB 重序列** |
+| Ollama `/api/chat` 20 KB 串流 TTFT | — | 0.455 ms *(會觸發連線重置)* | **0.315 ms（零連線重置）** | **-31%＋修復連線池複用** |
+| GUI `get_status()` 狀態輪詢 P95 | — | 1.593 ms | **0.001 ms** | **快 >1,500×** |
+
+---
+
+## 四、雙平台詳細實測數據總覽
+
+### 1. 雙平台橫向對比（最新調校成果）
+
+| 指標項目 | macOS · Apple M5 (24 GB 統一記憶體 · `0.1.72`) | Windows · AMD RX 6700 XT (12 GB VRAM) | 跨平台亮點對比 |
 |---|---|---|---|
-| **運算後端** | HIP RDNA2 (`gfx1031`, 無 WMMA) | **Metal 4 MPP 神經加速器 (`mpp=1`)** | M5 具備硬體矩陣單元加速 Prefill |
-| **模型量化包 / 品質** | `SQ-10`（10.47 GB · Top-1 `92.35%`） | **`SQ-15`（14.35 GB · Top-1 `96.68%`）** | M5 品質高一檔（多 37% 權重體積） |
-| **冷啟動載入時間** | 8.6 s（PCIe 拷貝進 VRAM） | **0.92 s**（mmap 零拷貝，DSpark 1.53 s） | **M5 載入快 9.3×** |
-| **最佳全能預設參數** | `--kv k8v8 --draft off`（32K） | `--kv fp8 --draft off --chunk 1024`（32K） | 兩者日常均以純解碼最穩最快 |
-| **繁體中文日常 (`t=1.0`)** | **25.4 tok/s** | **25.1–26.2 tok/s** | 幾乎持平（M5 跑更重 SQ-15） |
-| **長文 Prefill 讀取速度** | 110.4 p/s *(5.2K prompt)* | **437.2–474.2 p/s** *(7.9K prompt)* | **M5 長文閱讀快 4.0×～4.3×** |
-| **長文 Decode 出字速度** | 22.7 tok/s *(5.2K)* | **23.1–25.2 tok/s** *(7.9K)* | M5 長上下文續寫略勝 |
-| **低溫 DSpark 爆發上限** | 31.6 tok/s *(數學 `t=0.0`)* | **39.9 tok/s** *(英文寫程式 `t=0.2`)* | **M5 寫程式爆發快 +26%** |
-| **全場景平均 Decode** | **24.95 tok/s** | **24.4–25.1 tok/s** | 雙平台日常均穩居 ~25 tok/s 級距 |
+| **運算後端** | **Metal 4 MPP 神經加速器 (`mpp=1`)** | HIP RDNA2 (`gfx1031`, 無 WMMA) | M5 硬體矩陣加速 Prefill |
+| **最佳日常預設參數** | `SQ-10` · `--kv fp16 --draft off --chunk 1024`（32K） | `SQ-10` · `--kv k8v8 --draft off`（32K） | 雙平台日常皆採純解碼最穩最快 |
+| **高精度可選量化包** | `SQ-15`（14.35 GB · 96.68% Top-1，繁中 27.3 tok/s） | `SQ-10`（10.47 GB · 100% VRAM 駐留） | 24 GB Mac 可於 GUI 自由切換 |
+| **冷啟動載入時間** | **0.61–0.78 s**（mmap 零拷貝 + `KEEP_MAPPED`） | 8.6 s（PCIe 拷貝進 VRAM） | **M5 冷啟動快 11×+** |
+| **繁體中文日常 (`t=1.0`)** | **32.7–32.9 tok/s** *(SQ-10)* / 27.3 *(SQ-15)* | 25.4–39.7 tok/s *(依測試口徑)* | 雙平台皆具流暢打字機體感 |
+| **長文 Prefill 讀取速度** | **477.9 p/s** *(9.6K)* · **485.9 p/s** *(2.7K Agent)* | 110.4 p/s *(5.2K)* · 66.1 p/s *(13.5K)* | **M5 長文閱讀快 4.3×～7×** |
+| **長文 Decode 出字速度** | **29.2–29.5 tok/s** *(9.6K)* | 22.7 tok/s *(5.2K)* · 25.2 tok/s *(13.5K)* | M5 長上下文維持接近滿速 |
+| **低溫草稿爆發上限** | **39.4 tok/s** *(JSON)* · **42.5 tok/s** *(Agent)* | 31.6–45.9 tok/s *(數學 `t=0.0`)* | 低溫高確定性輸出爆發優異 |
+| **多輪 Agent 前綴複用** | **21.7×～24.6×**（6.21s → **0.25s** TTFT） | 原生 `0.1.72` 同步支援 | 多輪工具呼叫近乎零重複 Prefill |
 
----
+### 2. Apple M5：`SQ-10` vs `SQ-15` 實戰準確度測驗（`temperature = 0.0` · 10 項自動化評測）
 
-### 1. Windows：RX 6700 XT (12 GB) 實測調校數據（`SQ-10` · 32K 上下文 · 100% VRAM）
+| 測驗面向 | `SQ-10` (10.47 GB) | `SQ-15` (14.35 GB) | 實測差異說明 |
+|---|---:|---:|---|
+| **官方無損基準 Top-1 一致率** | `92.35%` | **`96.68%`** | `SQ-15` 權重保留度更高 |
+| **數學推理（應用題／機率／代數 × 3）** | **3 / 3 通過** | **3 / 3 通過** | 推導與最終精確答案全對 |
+| **Python 演算法實作＋單元測試（× 4）** | **4 / 4 通過** | **4 / 4 通過** | 斷言全對；惟 `LRUCache` 題 `SQ-15` 採 `OrderedDict`（真 O(1)），`SQ-10` 偶用 `list`（O(n)） |
+| **繁中 JSON 擷取 & 4K 大海撈針（× 2）** | **2 / 2 通過** | **2 / 2 通過** | 兩者輸出一字不差精準命中 |
+| **繁中嚴格條列零簡體（× 1）** | **1 / 1 通過** | **1 / 1 通過** | 皆符合條列與零簡體要求，`SQ-15` 技術用語更精準 |
+| **結論建議** | **10 / 10（極速主力預設）** | **10 / 10（高難度寫碼切換）** | 日常速度與多工選 `SQ-10`（32+ tok/s），高複雜演算法切 `SQ-15` |
 
+### 3. Windows RX 6700 XT (12 GB)：參數調校與多引擎同場實測
+
+#### RX 6700 XT 內部參數調校（`SQ-10` · 32K · 100% VRAM）
 | 組態設定 | 溫度 | 載入 | 寫程式 | 數學推導 | 繁體中文 | 5.2K Prefill | 5.2K Decode | 平均 Decode |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 🏆 **`--kv k8v8 --draft off`（預設極速全能）** | 1.0 | **8.6s** | **24.8** | **26.9** | **25.4** | **110.4 p/s** | **22.7** | **24.95 tok/s** |
-| `--kv k8v4 --draft off` | 1.0 | 8.5s | 24.4 | 25.5 | 23.9 | 110.0 p/s | 22.5 | 24.07 tok/s |
+| `--kv k8v4 --draft off`（64K 自動配對） | 1.0 | 8.5s | 24.4 | 25.5 | 23.9 | 110.0 p/s | 22.5 | 24.07 tok/s |
 | `--kv fp8 --draft off` | 1.0 | 8.5s | 24.3 | 25.2 | 23.6 | 96.9 p/s | 22.5 | 23.90 tok/s |
 | `--kv k8v8 --draft dspark`（低溫爆發） | 0.0 | 10.0s | 23.9 | **31.6** | 22.9 | — | — | 25.2 tok/s |
 | `--kv fp16 --draft dspark`（未調校） | 0.0 | 11.0s | 14.6 | 18.0 | 13.6 | ~60 p/s | ~11.5 | 14.4 tok/s |
 
-- **`--kv k8v8` 較 `fp16` 快 +73%**：原生 INT8 避開 RDNA2 軟體 FP8 轉換開銷。
-- **預設關閉 DSpark**：RDNA2 無 WMMA 矩陣核心，驗證草稿樹（`M=6..8`）需 127–153 ms（單 token 的 3.3–4.0 倍），因此日常高溫與繁中／長文關閉 DSpark 反而更快更穩；專跑低溫英文數學／程式時再於控制台切換至「低溫爆發模式」。
-
-### 1.5 Windows 多引擎與模型同場實測對比（RX 6700 XT 12 GB）
-
-為確認在 Windows 12 GB 顯卡上的最佳組合，我們以相同硬體環境（Port 單槽獨佔 `-np 1`、`32768` 上下文 + Q8 KV / `k8v8`）實測比較了 **Strata（`.strata` vs `.gguf`）**、**Unsloth `llama.cpp`（Vulkan / ROCm）**、**LM Studio 2.82.0（Vulkan）** 與社群 **AMD Vulkan Fused 分支**；結果證實 **Strata `0.1.66` (HIP) + `Inkling-2-Mini-SQ-10.strata`（`--kv k8v8 --draft off`）** 為日常綜合最快的組合，因此本專案只保留 Strata 與 `.strata` 權重，移除實測較慢或過大的第三方引擎與測試 GGUF。
-
-| 引擎與模型組合 | 繁體中文 (`t=1.0`) | 寫程式 (`t=0.2`) | 數學推導 (`t=0.0`) | 13.5K 長文 Decode | 13.5K 長文 Prefill | 離線基準 (`pp512` / `tg128`) | 備註 |
+#### Windows 12 GB 多引擎同場實測（`-np 1` · 32K · Q8 / `k8v8` KV）
+| 引擎與模型組合 | 繁中 (`t=1.0`) | 寫碼 (`t=0.2`) | 數學 (`t=0.0`) | 13.5K Decode | 13.5K Prefill | 離線 (`pp512`/`tg128`) | 結論 |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 🏆 **Strata `0.1.66` HIP + `SQ-10`（`draft=off`）** | **39.7** | **40.5** | 42.9 | **25.2** | 66.1 p/s (`203.8s`) | `114.8` / `26.6` | **Windows 綜合與對話首選** |
-| Strata `0.1.66` HIP + `SQ-10` + DSpark | 26.5 | 34.2 | **45.9** | 23.0 | 85.2 p/s (`158.2s`) | — | 僅 `t=0` 數學小贏（繁中接受率僅 15%） |
-| Strata `0.1.66` HIP + raw `UD-Q2_K_XL.gguf` | 6.6 | 6.5 | 5.9 | 6.1 | 73.0 p/s (`184.6s`) | `78.3` / `5.9` | 未打包 `.strata` 會掉速約 6×；加 DSpark 僅 `4.7–6.4` |
+| 🏆 **Strata HIP + `SQ-10.strata` (`draft=off`)** | **39.7** | **40.5** | 42.9 | **25.2** | 66.1 p/s (`203.8s`) | `114.8` / `26.6` | **Windows 綜合首選** |
+| Strata HIP + `SQ-10.strata` + DSpark | 26.5 | 34.2 | **45.9** | 23.0 | 85.2 p/s (`158.2s`) | — | 僅 `t=0` 數學小贏 |
+| Strata HIP + raw `UD-Q2_K_XL.gguf` | 6.6 | 6.5 | 5.9 | 6.1 | 73.0 p/s (`184.6s`) | `78.3` / `5.9` | 未打包 `.strata` 掉速 ~6× |
 | Unsloth `b12651-mix` Vulkan + `UD-Q2_K_XL` | 30.2 | 27.1 | 30.5 | 25.0 | 103.3 p/s (`130.5s`) | `395.3` / **`29.7`** | 穩定備援；開 DSpark 掉至 `7.8–12.4` |
 | LM Studio `2.82.0` Vulkan + `UD-Q2_K_XL` | 29.3 | 26.4 | 29.8 | 23.5 | 124.6 p/s (`108.2s`) | — | 與 Unsloth Vulkan 相近 |
-| Unsloth `b12651-mix` ROCm `gfx103X` + `UD-Q2_K_XL` | 17.8 | 26.6 | 30.1 | 8.1 | **286.0 p/s (`47.4s`)** | **`637.3`** / `21.6` | Prefill 最快，但長文 Decode 慢；開 DSpark `11.0–15.4` |
-| 社群 AMD Vulkan Fused（`tatuut` `f630fd2` / `vengeful180-dot`） | 無法載入 | 無法載入 | 無法載入 | 無法載入 | — | — | 仍用舊版 `inkling2` GGUF schema，無法載入最新版 `inkling2_loop` GGUF |
-
-> **為何線上社群回報的 tok/s 往往看起來更高？**
-> 1. **顯卡記憶體頻寬與矩陣單元差距**：RX 6700 XT 為 `384 GB/s` 頻寬、無獨立矩陣核心；線上常見高數據多來自 RTX 4090 / 5090（`1008–1792 GB/s`）、RX 7900 XT / XTX（`800–960 GB/s` + WMMA）或 Apple Max / Ultra（`400–800+ GB/s`）。
-> 2. **系統與測試口徑差異**：Linux `amdgpu` + ROCm 沒有 Windows WDDM 排程開銷；且 `llama-bench` 短上下文純吞吐通常高於含思考標籤與長歷史 KV 的完整對話體驗。
+| Unsloth `b12651-mix` ROCm `gfx103X` + `UD-Q2_K_XL` | 17.8 | 26.6 | 30.1 | 8.1 | **286.0 p/s (`47.4s`)** | **`637.3`** / `21.6` | Prefill 最快但長文 Decode 慢 |
+| 社群 AMD Vulkan Fused 分支 | 無法載入 | 無法載入 | 無法載入 | 無法載入 | — | — | 不支援新版 `inkling2_loop` schema |
 
 ---
 
-### 2. macOS：Apple M5 (24 GB) 完整三輪實測調校數據（`SQ-15` · Metal 4 MPP `mpp=1`）
+## 五、專案架構與進階使用建議
 
-測試環境：MacBook Pro Apple M5（10 核 CPU、24 GB 統一記憶體、Metal 預設 `recommendedMaxWorkingSetSize = 17.76 GiB`、`maxBufferLength = 13.32 GiB`），模型完全常駐熱身後連續量測 5 大真實任務（繁中 `t=1.0`、Python 寫程式 `t=0.2` / `t=1.0`、英文數學 `t=0.0`、7,935-token 8K 長文摘要 `t=0.2`）：
+### 專案目錄結構
+- `install-mac.sh` / `Install.cmd` + `scripts/Setup-Inkling.ps1`：跨平台一鍵安裝與自動升級至 Strata `v0.2.24`（`0.1.72`）。
+- `gui/app.py` + `gui/index.html`：本機圖形控制台伺服器（`:8088`）、模型生命週期管理、衝突與記憶體壓力偵測、硬體最佳參數生成。
+- `gateway/gateway.py`：低延遲四協定開放 Agent API 閘道（預設 `:11435`，範本見 `gateway-config.example.json`）。
+- `scripts/Verify-Download.py`：單次掃描全檔＋分區 SHA-256 校驗與 32 MiB Range 並發自修復工具。
+- `scripts/patch_inkling_thinking.py`：自動偵測 `0.1.72+` 原生思考支援（`native_upstream`），並在舊版 `0.2.20` 上提供 v3 補丁相容。
+- `scripts/Check-Inkling.py`：直連 loopback 端對端健康、速度、思考模式與 OpenAI/Ollama/Anthropic 協定檢驗腳本。
+- `.agents/skills/local-llm-routing/`：跨機 Tailscale 連線至 Windows GPU 工作站（Bonsai 2.5 vs Inkling-2-Mini 雙場景安全互斥切換）的 Agent Skill 與客戶端設定範本。
 
-| 組態設定（`SQ-15` · 13.36 GiB） | 載入 | 繁體中文 (`t=1.0`) | 寫程式 (`t=0.2`) | 寫程式 (`t=1.0`) | 數學 (`t=0.0`) | 8K Prefill (7,935 tok) | 8K Decode | 五項平均 Decode | 總顯存配置 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 🏆 **`--draft off --chunk 1024`（32K · 推薦預設）** | **0.92s** | **25.1** | 25.1 | **25.0** | 24.2 | **437.2 p/s** | 22.5 | **24.4 tok/s** | **15.55 GiB** |
-| 🏆 **`--draft off --chunk 1024`（16K · 省記憶體）** | **0.92s** | **23.5–26.2** | 24.3–26.0 | **24.9–25.5** | 24.0 | **443.0 p/s** | **23.1** | **24.0–24.6 tok/s** | **15.04 GiB** |
-| `--draft off --chunk 512`（32K · 預設分塊） | 0.62s | 23.4 | 24.7 | 24.6 | 24.1 | 408.8 p/s | 22.9 | 23.9 tok/s | 15.21 GiB |
-| `--draft off --chunk 512`（32K · `fastmath`） | 0.93s | 25.0 | 26.0 | 24.9 | 24.4 | 438.7 p/s | **25.2** | **25.1 tok/s** | 15.21 GiB |
-| 🚀 **`--draft dspark --chunk 1024`（16K · 低溫爆發）** | 1.53s | 9.3 *(4%)* | **39.9** *(66%)* | 25.4 *(37%)* | **27.9** *(70%)* | **474.2 p/s** | 11.0 *(10%)* | 22.7 tok/s | 15.18 GiB |
-| `--draft dspark --chunk 1024`（32K） | 1.53s | 8.9 *(4%)* | 37.9 *(66%)* | 24.2 *(37%)* | 26.0 *(57%)* | 438.5 p/s | 10.4 *(10%)* | 21.5 tok/s | 15.74 GiB |
-| `--draft dspark --chunk 512`（32K · `k8v8`） | 1.53s | 8.8 *(4%)* | 38.1 *(66%)* | 24.2 *(37%)* | 26.2 *(61%)* | 407.7 p/s | 9.8 *(9%)* | 21.4 tok/s | 15.40 GiB |
-| `--draft dspark --chunk 256`（32K） | 1.53s | 8.9 *(4%)* | 38.0 *(66%)* | 24.1 *(37%)* | 25.6 *(61%)* | 337.2 p/s | 10.3 *(10%)* | 21.4 tok/s | 15.23 GiB |
-| `--draft dspark --chunk 1024`（16K · `SPIN=0`） | 1.53s | 8.6 | 34.1 | 24.8 | 24.9 | 433.8 p/s | 9.9 | 20.5 tok/s | 15.18 GiB |
-| 原版 Mac 預設（`--draft dspark --chunk 512`, 32K） | 2.44s | **8.9** *(4%)* | 35.6 *(61%)* | 26.2 *(41%)* | 26.3 *(57%)* | 411.3 p/s | **10.1** *(10%)* | 21.4 tok/s | 15.40 GiB |
-
-> *(括號內百分比為實測 DSpark 草稿接受率；`--chunk 2048/4096` 實測顯存配置膨脹至 `16.42–17.79 GiB` 頂到 Metal 工作集上限，底層 `--bench` Decode 反而由 `29.5` 掉至 `23.8–25.6 tok/s`，故上限鎖定為 `1024`)*
-
-- **為何基礎版 M5 日常應預設 `--draft off`**：Inkling-2-Mini 每層 128 專家（Top-8），DSpark 驗證 8 個草稿 token 時會讀入 4–6 倍不同專家權重；繁體中文與長文摘要的接受率僅 **4–10%**，關閉 DSpark 讓繁中從 **8.9 → 25.1–26.2 tok/s（+181%～+194%）**、8K 長文解碼從 **10.1 → 25.2 tok/s（+150%）**，冷啟動更縮短至 **0.92 秒**。
-- **低溫英文寫程式／數學切換 DSpark 爆發**：當 `temperature ≤ 0.2` 跑英文程式碼或數學時，DSpark 接受率飆升至 **61–70%**，可將出字速度推上 **38.1–39.9 tok/s**。
-- **Metal 引擎參數 A/B 實證**：
-  - **`--chunk 1024`**：較預設 `512` 僅多佔 `0.34 GiB`，8K Prefill 穩定提升 **+7%～+15%**（最高 **474.2 p/s**）。
-  - **`STRATA_METAL_SPIN=1`（預設）**：較 `SPIN=0` 快 **+7%～+17%**（DSpark 寫程式 `39.9 vs 34.1 tok/s`）。
-  - **Safe Math（預設）優於 `STRATA_METAL_MATH=fast`**：M5 解碼受限於統一記憶體頻寬且 MPP 已走硬體矩陣單元，實測同溫下 Safe Math 吞吐更穩（`24.4 vs 24.1`）且維持 100% 精準數值。
-  - **`STRATA_METAL_KEEPALIVE_WINDOW_S=600` + `caffeinate`**：延長 GPU 熱駐留至 10 分鐘（系統記憶體壓力升高時自動暫停），並防止 macOS 待機休眠。
-
----
-
-### 2.5 Apple M5：`SQ-10` (10.47 GB) vs `SQ-15` (14.35 GB) 速度與準確度同場對比
-
-於同一台 Apple M5（24 GB 統一記憶體）與相同最佳化參數（`--max-context 32768 --kv fp8 --chunk 1024`, `STRATA_METAL_SPIN=1`）下同場實測：
-
-#### 速度與記憶體佔用對比（`--draft off` 全能模式 / `--draft dspark`）
-| 測試項目 | `SQ-10` (`--draft off`) | `SQ-15` (`--draft off`) | `SQ-10` vs `SQ-15` | `SQ-10` (`dspark`) | `SQ-15` (`dspark`) |
-|---|---:|---:|---:|---:|---:|
-| **Metal 總配置 (`TotalAlloc`)** | **11.93 GiB** | 15.54 GiB | **省 3.61 GiB (-23.2%)** | **12.13 GiB** | 15.74 GiB |
-| **冷啟動載入 (`boot_s`)** | 0.79 s | **0.77 s** | 幾乎相同 | **1.29 s** | 1.53 s |
-| **繁體中文對話 (`t=1.0`)** | **27.6 tok/s** | 24.9 tok/s | **+10.8%** | 8.3 *(3%)* | 8.7 *(4%)* |
-| **Python 寫程式 (`t=0.2`)** | **28.5 tok/s** | 25.1 tok/s | **+13.5%** | 33.4 *(58%)* | **34.1** *(61%)* |
-| **Python 寫程式 (`t=1.0`)** | **29.5 tok/s** | 25.4 tok/s | **+16.1%** | **30.0** *(49%)* | 24.0 *(41%)* |
-| **英文數學推導 (`t=0.0`)** | **28.9 tok/s** | 24.6 tok/s | **+17.5%** | **31.5** *(79%)* | 24.7 *(61%)* |
-| **8K 長文解碼 (`7,935 tok`)** | **25.9 tok/s** | 22.7 tok/s | **+14.1%** | 11.6 *(13%)* | 10.1 *(10%)* |
-| **8K 長文 Prefill (`7,935 tok`)** | 428.4 p/s | **438.8 p/s** | 幾乎持平 | 427.7 p/s | 428.2 p/s |
-| **五項平均 Decode** | **28.08 tok/s** | 24.54 tok/s | **快 +14.4%** *(短輸出峰值 **33.3**)* | **22.96 tok/s** | 20.32 tok/s |
-
-#### 準確度與實戰能力測驗（`temperature = 0.0` · 10 項自動化評測）
-| 測驗面向 | `SQ-10` | `SQ-15` | 實測差異說明 |
-|---|---:|---:|---|
-| **官方無損基準 Top-1 一致率** | `92.35%` | **`96.68%`** | `SQ-15` 權重保留度較高 |
-| **數學推理（應用題／機率／代數 × 3）** | **3 / 3 通過** | **3 / 3 通過** | 推導與最終精確答案全對 |
-| **Python 演算法實作＋單元測試（× 4）** | **4 / 4 通過** | **4 / 4 通過** | 功能與邊界斷言全對；惟 `LRUCache` 題要求 O(1)，`SQ-15` 用 `OrderedDict`（真 O(1)），`SQ-10` 用 `list` 維護順序（O(n)）且較易附帶 Markdown 框 |
-| **繁中 JSON 擷取 & 4K 大海撈針（× 2）** | **2 / 2 通過** | **2 / 2 通過** | 兩者輸出一字不差精準命中 |
-| **繁中嚴格條列零簡體（× 1）** | **1 / 1 通過** | **1 / 1 通過** | 皆符合 3 條列與零簡體要求，`SQ-15` 技術用語更精準 |
-| **總通過率** | **10 / 10** | **10 / 10** | **日常與編程主力可用 `SQ-10`（預設），高複雜度寫碼可切 `SQ-15`** |
-
----
-
-### 3. Open Agent Gateway 最佳化前後延遲實測（跨平台受惠）
-
-重構 `gateway/gateway.py` 與 `gui/app.py`（HTTP/1.1 Keep-Alive 連線池、全端 `TCP_NODELAY`、2 秒快速健康快取、背景非同步衝突掃描、零重複 `json.loads` SSE 串流轉發）後之實測對比：
-
-| 指標 | 優化前（原版） | 優化後（本機實測） | 改善幅度 |
-|---|---:|---:|---:|
-| Gateway `/health` P95 延遲 | **1,911.51 ms** | **0.32 ms** | **快 5,973×（-99.98%）** |
-| Gateway `/health` 中位數 | 0.55 ms | **0.21 ms** | **-62%** |
-| Gateway `/v1/models` 中位數 | 1.07 ms | **0.19 ms** | **-82%（5.6× 快）** |
-| Gateway `/api/tags` 中位數 | 0.58 ms | **0.18 ms** | **-69%（3.2× 快）** |
-| 串流對話 Gateway 額外 TTFT | **+38.0 ms** | **+6.0 ms** | **-84%** |
-| 端對端經 Gateway 實測（5 任務平均） | — | **24.2–24.8 tok/s** *(8K Prefill 442.5 p/s)* | 與直連 `:8081` 幾乎零損耗 |
-
----
-
-### 4. 24 GB Apple Silicon 記憶體管理與進階榨乾建議
-
-- **關閉高耗記憶體背景 App**：`SQ-15` 連同 32K KV 快取需約 **15.5 GiB** 統一記憶體。執行前建議先關閉 **Google Chrome、Claude、ChatGPT、Hermes、GenOffice、Docker Desktop** 等高耗 RAM 軟體，避免觸發 macOS Swap 換頁掉速；GUI 控制台在 Swap ≥ 2.5 GB 或記憶體使用率 ≥ 85% 時亦會自動列出最吃 RAM 的前 4 個 App 提醒關閉。
-- **64K 長上下文進階上限**：macOS 24 GB 機型預設 Metal 工作集上限為 `17.76 GiB`，若要跑 64K 上下文，可暫時執行 `sudo sysctl iogpu.wired_limit_mb=19456`（重開機自動還原）。
-- **極致速度／多工選項（`SQ-10`）**：若希望邊開 Chrome 邊跑或追求更高純解碼速度，可執行 `./install-mac.sh --pack SQ-10 --no-launch`（10.47 GB，比 `SQ-15` 少佔 4 GB 記憶體、頻寬負載再降 27%）。
+### Apple Silicon 24 GB 進階榨乾建議
+1. **保持原生 `--kv fp16`**：在 Strata `0.1.72` 上，`fp16` 比 `fp8` 快 **+41%** 且完全無損；僅在 16 GB 機型或多開大型 App 記憶體極度吃緊時，才手動切回 `fp8` 換取 672 MiB 空間（或改 `--chunk 512` 省 410 MiB 同時再微增 Decode 速度至 32.25 tok/s）。
+2. **減少統一記憶體 Swap**：執行 `SQ-15`（`TotalAlloc 15.70 GiB`）前建議先關閉 Google Chrome、Docker Desktop 等高耗 RAM 軟體；日常邊開瀏覽器多工則強烈推薦預設 `SQ-10`（僅佔 `12.09 GiB` 且快 30%）。
+3. **64K 超長上下文**：24 GB Mac 預設 Metal 工作集上限為 `17.76 GiB`；如需於 `SQ-15` 跑 64K，可暫時調整 `sudo sysctl iogpu.wired_limit_mb=19456`（重開機自動還原）。

@@ -72,6 +72,7 @@ if (Test-Path $patchScript) {
 
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
+if (-not $env:STRATA_INKLING_EFFORT) { $env:STRATA_INKLING_EFFORT = 'none' }
 
 $proc = Start-Process -FilePath $python -ArgumentList $argList -WorkingDirectory $control `
     -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru

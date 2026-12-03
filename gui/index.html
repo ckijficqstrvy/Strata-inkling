@@ -742,7 +742,7 @@
         <div>
           <h1>
             Strata Inkling-2-Mini 控制台
-            <span id="badgeVer" class="badge-ver">v0.2.20 · SQ-10</span>
+            <span id="badgeVer" class="badge-ver">v0.2.24 · SQ-10</span>
           </h1>
           <div id="brandSubtitle" class="subtitle">RX 6700 XT 12 GB（RDNA2 gfx1031）專屬 100% 全顯存調校環境</div>
         </div>
@@ -852,7 +852,7 @@
             <select id="selPack" onchange="onPackChange()">
               <option value="SQ-10" selected>SQ-10（10.47 GB · 極速省記憶體）</option>
               <option value="SQ-15">SQ-15（14.35 GB · 高精度 96.68%）</option>
-              <option value="SQ-20">SQ-20（19.35 GB · 無損 100%）</option>
+              <option value="SQ-20">SQ-20（19.37 GB · 無損 100%）</option>
             </select>
             <div id="packHint" class="field-hint">可自由切換已安裝的量化包（停止模型後切換，下次啟動生效）。</div>
           </div>
@@ -870,9 +870,9 @@
             <label for="selKv">KV 快取量化格式</label>
             <select id="selKv">
               <option value="k8v8" selected>k8v8（原生 INT8 · RDNA2 最快推薦）</option>
-              <option value="fp8">fp8（通用 8-bit 浮點 · Apple Metal 預設）</option>
+              <option value="fp16">fp16（原生半精度 · Apple Silicon M1–M5 最快推薦）</option>
+              <option value="fp8">fp8（8-bit 浮點 · NVIDIA 預設 / 省記憶體）</option>
               <option value="k8v4">k8v4（超長文本更省顯存）</option>
-              <option value="fp16">fp16（無損 16-bit · 大記憶體專用）</option>
             </select>
             <div id="kvHint" class="field-hint">本機實測 <code>k8v8</code> 比 <code>fp16</code> 快 +73%，長文 Prefill 比 <code>fp8</code> 再快 +14%。</div>
           </div>
@@ -950,7 +950,7 @@
               <option value="127.0.0.1">僅本機（127.0.0.1 · 最安全）</option>
               <option value="0.0.0.0">開放區網 / Tailscale（0.0.0.0 · 跨電腦 Agent 連線）</option>
             </select>
-            <div class="field-hint">開放後，您的 MacBook / 手機 / 區網伺服器都能直接呼叫本機 RX 6700 XT。</div>
+            <div class="field-hint">開放後，區網或 Tailscale 內的其他裝置皆可直接呼叫本機模型閘道。</div>
           </div>
           <div class="field">
             <label for="gwPort">開放閘道連接埠</label>
@@ -958,14 +958,14 @@
             <div class="field-hint">預設 11435（自動避開 Ollama 11434 與 LM Studio 1234）。</div>
           </div>
           <div class="field">
-            <label for="gwIdle">閒置自動釋放顯存</label>
+            <label for="gwIdle">閒置自動釋放顯存 / 記憶體</label>
             <select id="gwIdle">
               <option value="0">永不自動卸載（保持常駐）</option>
-              <option value="10">閒置 10 分鐘後自動釋放 12 GB VRAM</option>
-              <option value="30">閒置 30 分鐘後自動釋放 12 GB VRAM</option>
-              <option value="60">閒置 60 分鐘後自動釋放 12 GB VRAM</option>
+              <option value="10">閒置 10 分鐘後自動釋放 GPU 記憶體</option>
+              <option value="30">閒置 30 分鐘後自動釋放 GPU 記憶體</option>
+              <option value="60">閒置 60 分鐘後自動釋放 GPU 記憶體</option>
             </select>
-            <div class="field-hint">搭配「自動喚醒」使用，平時 0 顯存佔用、Agent 呼叫時 8 秒自動載入！</div>
+            <div class="field-hint">搭配「自動喚醒」使用，平時 0 顯存佔用、Agent 呼叫時自動載入（Mac 約 0.7 秒 / Win 約 8.6 秒）！</div>
           </div>
           <div class="field">
             <label for="gwThinkingLevel">預設思考深度（Thinking Level）</label>
@@ -984,7 +984,7 @@
         <div class="switch-row">
           <div>
             <strong style="font-size:13.2px;">⚡ 收到外部 Agent 請求時自動喚醒模型（JIT 隨需載入，像 Ollama / LM Studio）</strong>
-            <div style="font-size:12px; color:var(--text-muted);">即使模型尚未手動啟動，外部 Agent 一發送請求就會自動載入 SQ-10（約 8 秒）並無縫回傳結果。</div>
+            <div style="font-size:12px; color:var(--text-muted);">即使模型尚未手動啟動，外部 Agent 一發送請求就會自動載入預設量化包（Mac 約 0.7 秒 / Win 約 8.6 秒）並無縫回傳結果。</div>
           </div>
           <input id="gwAutoWake" type="checkbox" checked />
         </div>
@@ -1137,37 +1137,37 @@
     <div id="tab-guide" class="tab-panel">
       <div class="panel">
         <h2 class="panel-title">四大推薦使用情境</h2>
-        <p class="panel-desc">依據不同任務挑選最適合的模式與客戶端，讓 RX 6700 XT 發揮最大戰力：</p>
+        <p id="guideDesc" class="panel-desc">依據不同任務挑選最適合的模式與客戶端，讓本機 GPU（Apple Silicon Metal 4 / AMD HIP / NVIDIA CUDA）發揮最大戰力：</p>
         <div class="scenario-grid">
           <div class="scenario-card">
             <h3>💬 1. 日常繁體中文問答、寫作與翻譯</h3>
-            <p>直接點「開啟 Strata 網頁聊天室」，免裝外掛即享多輪串流對話、歷史紀錄與即時速度顯示。</p>
+            <p>直接點「開啟 Strata 網頁聊天室」，免裝外掛即享多輪串流對話、7 級思考切換、歷史紀錄與即時速度顯示。</p>
             <div class="tag-row">
               <span class="tag">推薦：極速全能模式</span>
               <span class="tag">溫度 1.0</span>
-              <span class="tag">~25.4 tok/s</span>
+              <span class="tag">M5 32.7 / RX 6700 XT 25+ tok/s</span>
             </div>
           </div>
           <div class="scenario-card">
             <h3>📄 2. 長文件閱讀與重點摘要（2K–32K）</h3>
-            <p>貼上長篇技術文件、會議紀錄或論文段落做重點整理；<code>k8v8</code> 在 5.2K 長文下依然穩定 100% 駐留顯存。</p>
+            <p>貼上長篇技術文件、會議紀錄或論文段落做重點整理；Strata 0.1.72 修正 SWA 1024 長文 logits 並支援多輪前綴快取複用（最高 24.6× 加速）。</p>
             <div class="tag-row">
               <span class="tag">推薦：極速全能模式</span>
               <span class="tag">32K 上下文</span>
-              <span class="tag">Prefill 110 / Decode 22.7 tok/s</span>
+              <span class="tag">M5 9.6K Prefill 478 p/s</span>
             </div>
           </div>
           <div class="scenario-card">
             <h3>💻 3. IDE 寫程式與 AI 外掛串接</h3>
-            <p>可接入 <strong>Cline、Roo Code、Continue、Cherry Studio、Open WebUI</strong> 等任何 OpenAI 相容工具；大量跑英文補全時可切至低溫 DSpark 模式衝 30+ tok/s。</p>
+            <p>透過開放 Agent 閘道（<code>:11435</code>）接入 <strong>Cline、Roo Code、Cursor、Continue、Cherry Studio、Open WebUI、Magpie</strong>；低溫英文補全／JSON 可切自適應爆發模式衝 35–42+ tok/s。</p>
             <div class="tag-row">
-              <span class="tag">OpenAI /v1 API</span>
-              <span class="tag">模型名：inkling-2-mini-sq-10</span>
+              <span class="tag">OpenAI /v1 + Ollama API</span>
+              <span class="tag">模型名：inkling-2-mini</span>
             </div>
           </div>
           <div class="scenario-card">
             <h3>🛠️ 4. Anthropic / Claude Code 協定串接</h3>
-            <p>Strata 原生內建 <code>/v1/messages</code> 端點，可直接作為本機完全離線、零 API 費用的 Anthropic 相容後端。</p>
+            <p>內建原生 <code>/v1/messages</code> 與 <code>/v1/messages/count_tokens</code> 端點，預設 <code>reasoning_effort=none</code> 不浪費額度，按需傳入思考參數即可開啟深度推理。</p>
             <div class="tag-row">
               <span class="tag">Anthropic Messages API</span>
               <span class="tag">100% 本機離線</span>
@@ -1224,11 +1224,11 @@ print(resp.choices[0].message.content)</pre>
       </div>
 
       <div class="panel">
-        <h2 class="panel-title">RX 6700 XT 實戰使用提醒</h2>
-        <ul class="mode-list" style="font-size: 13px; line-height: 1.7;">
-          <li><strong>避免顯存衝突</strong>：啟動本系統前，請先停止 <code>G:\AI\Strata</code>（Qwen）並確保 Ollama 未常駐大型模型，否則 12 GB 顯存不足會掉入混合模式而降速。</li>
-          <li><strong>適時限制輸出長度</strong>：Inkling-2-Mini 原生內含少量推理特性，串接外部 Agent 或自動化工具時建議設定 <code>max_tokens</code>（如 1024～4096），避免陷入過長思考迴圈。</li>
-          <li><strong>純文字省顯存設計</strong>：目前刻意不載入 0.64 GB 的 Vision 模組以保留完整 VRAM 空間；若日後需要看圖，下載 <code>Inkling-2-Mini-Vision.strata</code> 放進模型目錄並在設定檔加入 <code>--vision</code> 即可。</li>
+        <h2 id="tipsTitle" class="panel-title">實戰使用與效能提醒</h2>
+        <ul id="tipsList" class="mode-list" style="font-size: 13px; line-height: 1.7;">
+          <li><strong>避免記憶體／顯存衝突</strong>：啟動本系統前，請確認 Ollama 或其他大型本機模型未常駐 GPU 記憶體；macOS 24 GB 執行 <code>SQ-15</code> 時建議先關閉高耗 RAM 的瀏覽器或容器軟體。</li>
+          <li><strong>KV 格式依平台最佳化</strong>：macOS Apple Silicon 在 Strata 0.1.72 上預設採原生硬體 <code>fp16</code> KV（比軟體 <code>fp8</code> 快 +41%）；Windows AMD RDNA2 採 <code>k8v8</code>（64K 自動配對 <code>k8v4</code> 維持 100% VRAM）。</li>
+          <li><strong>按需控制思考深度</strong>：外部 API 預設 <code>reasoning_effort=none</code> 確保短額度回應快速直答；需要複雜推導時可在請求中指定 <code>minimal / low / medium / high / xhigh / max</code>，並適當放寬 <code>max_tokens</code>。</li>
         </ul>
       </div>
     </div>
@@ -1342,25 +1342,25 @@ print(resp.choices[0].message.content)</pre>
 
     function updateMacMetricsForPack(packName) {
       const is10 = packName === "SQ-10";
-      document.getElementById("metricSpeed").textContent = is10 ? "27.6–29.5 tok/s" : "24.9–26.2 tok/s";
+      document.getElementById("metricSpeed").textContent = is10 ? "32.1–32.9 tok/s" : "24.7–27.3 tok/s";
       document.getElementById("metricSpeedSub").textContent = is10
-        ? "省 3.61 GiB 記憶體 · DSpark 數學 31.5 / 程式 33.4 tok/s"
-        : "精度 96.68% · 低溫 DSpark 英文寫程式可飆 39.9 tok/s";
+        ? "9.6K Prefill 478 p/s · DSpark JSON 39.4 / Agent 42.5 tok/s"
+        : "精度 96.68% · 繁中 27.3 tok/s · 9.6K Prefill 424 p/s";
       document.getElementById("fastSpeed").innerHTML = is10
-        ? `27.6 – 29.5 tok/s <span>（平均 28.1 tok/s · 8K 解碼 25.9 tok/s）</span>`
-        : `24.9 – 26.2 tok/s <span>（8K 長文 Prefill 438.8 p/s · Decode 22.7–25.2 tok/s）</span>`;
+        ? `32.1 – 32.9 tok/s <span>（9.6K Prefill 477.9 p/s · Decode 29.2–29.5 tok/s）</span>`
+        : `24.7 – 27.3 tok/s <span>（9.6K 長文 Prefill 424.0 p/s · 繁中 27.3 tok/s）</span>`;
       document.getElementById("fastList").innerHTML = is10
         ? `
-          <li><strong>最適合情境</strong>：邊開瀏覽器邊跑模型、日常繁中對話、寫程式與 8K 長文（平均比 SQ-15 快 <strong>+14.4%</strong>）。</li>
-          <li><strong>超省統一記憶體</strong>：總配置僅 <strong>11.93 GiB</strong>（比 SQ-15 省下 <strong>3.61 GiB</strong>），24 GB Mac 幾乎不觸發 Swap。</li>
-          <li><strong>極速零拷貝載入</strong>：約 0.8 秒完成載入（<code>TotalAlloc 11.93 GiB</code>，穩居 Metal 上限內）。</li>`
+          <li><strong>最適合情境</strong>：日常繁中對話、寫程式、多輪 Agent 與 9.6K 長文（Strata 0.1.72 + 原生 <code>fp16</code> KV 比舊版快 <strong>+25%</strong>、比軟體 <code>fp8</code> 快 <strong>+41%</strong>）。</li>
+          <li><strong>超省統一記憶體</strong>：總配置僅 <strong>12.09 GiB</strong>（<code>chunk=512</code> 更省至 11.68 GiB），24 GB Mac 輕鬆多工零換頁。</li>
+          <li><strong>極速零拷貝載入</strong>：約 0.6–0.8 秒完成載入，多輪 Agent 前綴快取複用加速達 <strong>24.6×</strong>。</li>`
         : `
           <li><strong>最適合情境</strong>：高精準度演算法寫碼（嚴守複雜度與格式指令）、繁體中文與長文件（96.68% Top-1 一致率）。</li>
-          <li><strong>為何關閉 DSpark 更快</strong>：基礎版 M5 跑繁中／長文時 DSpark 接受率僅 4–10%，關閉 DSpark 改純解碼並搭配 <code>--chunk 1024</code> 可從 8.9 飆升至 25+ tok/s。</li>
-          <li><strong>極速零拷貝載入</strong>：約 0.8–0.9 秒完成載入（<code>TotalAlloc 15.0–15.5 GiB</code>，穩居 Metal 上限內）。</li>`;
+          <li><strong>為何選 <code>fp16</code> + <code>draft off</code></strong>：Strata 0.1.72 原生 Metal 半精度 KV 避開軟體 FP8 轉換開銷，日常繁中可達 <strong>27.3 tok/s</strong>。</li>
+          <li><strong>極速零拷貝載入</strong>：約 0.8 秒完成載入（<code>TotalAlloc 15.70 GiB</code>，穩居 Metal 上限內）。</li>`;
       document.getElementById("ctxHint").textContent = is10
-        ? "24 GB 統一記憶體跑 SQ-10：32K 總佔僅 ~11.93 GiB，可輕鬆同時多工開 App。"
-        : "24 GB 統一記憶體跑 SQ-15：32K 總佔 ~15.54 GiB，16K 僅 ~15.04 GiB（建議關閉高耗 RAM 瀏覽器）。";
+        ? "24 GB 統一記憶體跑 SQ-10（0.1.72 + fp16 KV）：32K 總佔僅 ~12.09 GiB，可輕鬆同時多工開 App。"
+        : "24 GB 統一記憶體跑 SQ-15（0.1.72 + fp16 KV）：32K 總佔 ~15.70 GiB（建議關閉高耗 RAM 瀏覽器）。";
     }
 
     function updateEndpointLabels(port, modelKey) {
@@ -1423,7 +1423,8 @@ print(resp.choices[0].message.content)`;
         document.getElementById("metricDisk").textContent = `RAM 使用率 ${st.hardware.ram_pct}% · 可用磁碟 ${st.hardware.disk_free_gb} GB`;
 
         if (st.files && st.files.model_pack) {
-          document.getElementById("badgeVer").textContent = `v0.2.20 · ${st.files.model_pack}`;
+          const engSemver = st.files.engine_semver || "0.1.72";
+          document.getElementById("badgeVer").textContent = `v0.2.24 (${engSemver}) · ${st.files.model_pack}`;
           document.getElementById("epModel").textContent = st.files.model_key;
           document.getElementById("gwEpModel").textContent = st.files.model_key;
         }
@@ -1439,9 +1440,9 @@ print(resp.choices[0].message.content)`;
         if (packSel && st.files && Array.isArray(st.files.installed_packs)) {
           const prevVal = packSel.value;
           const descMap = {
-            "SQ-10": "極速省記憶體 · 28.1 tok/s · 11.9 GiB",
-            "SQ-15": "高精度 96.68% · 24.5 tok/s · 15.5 GiB",
-            "SQ-20": "無損 100% · 19.35 GB"
+            "SQ-10": "極速省記憶體 · 32.1–32.9 tok/s · 12.1 GiB",
+            "SQ-15": "高精度 96.68% · 24.7–27.3 tok/s · 15.7 GiB",
+            "SQ-20": "無損 100% · 19.37 GB"
           };
           const sig = st.files.installed_packs.map(p => `${p.pack}:${p.installed ? 1 : 0}`).join(",");
           if (packSel.dataset.sig !== sig) {
@@ -1482,41 +1483,41 @@ print(resp.choices[0].message.content)`;
             updateMacMetricsForPack(packName);
             document.getElementById("controlPanelDesc").textContent =
               `已針對本機 ${gpuName}（${st.hardware.memory_label} · Metal 4 MPP 神經加速器）完成 SQ-10 與 SQ-15 同場實測，可依需求切換模式與量化包：`;
-            document.getElementById("fastMeta").innerHTML = `參數：<code>--kv fp8 --draft off --chunk 1024 --max-context 32768</code> · Metal Keep-Alive 10 分鐘`;
-            document.getElementById("dsparkSpeed").innerHTML = `33.4 – 39.9 tok/s <span>（低溫英文程式碼 / 數學步驟推導）</span>`;
+            document.getElementById("fastMeta").innerHTML = `參數：<code>--kv fp16 --draft off --chunk 1024 --max-context 32768</code> · Strata 0.1.72 Metal 4 MPP + Keep-Alive 10 分鐘`;
+            document.getElementById("dsparkSpeed").innerHTML = `35.3 – 42.5 tok/s <span>（低溫寫程式 35.3 / JSON 39.4 / Agent 42.5）</span>`;
             document.getElementById("dsparkList").innerHTML = `
-              <li><strong>最適合情境</strong>：低溫（<code>temperature ≤ 0.2</code>）英文程式碼補全、JSON/YAML 結構化輸出、英文數學推導（SQ-10 數學 <strong>31.5 tok/s</strong> / SQ-15 寫碼最高 <strong>39.9 tok/s</strong>）。</li>
-              <li><strong>使用須知</strong>：繁體中文與長文接受率低時會降到 ~8.3–11.6 tok/s；日常中英混合請選「極速全能模式」。</li>
-              <li><strong>啟動時間</strong>：約 1.3–1.5 秒載入（含內建 DSpark 草稿層與 Metal 4 MPP 核心）。</li>`;
-            document.getElementById("dsparkMeta").innerHTML = `參數：<code>--kv fp8 --draft dspark --chunk 1024 --max-context 16384/32768</code> · 預設溫度 0.2`;
+              <li><strong>最適合情境</strong>：低溫（<code>temperature ≤ 0.2</code>）英文程式碼補全（<strong>35.3 tok/s</strong>）、JSON 結構化輸出（<strong>39.4 tok/s</strong>）與多輪 Agent 爆發（<strong>42.5 tok/s</strong>）。</li>
+              <li><strong>自適應保護（<code>--draft-adapt</code>）</strong>：繁中或低接受率段落會自動暫停草稿 40 步（繁中由 8.3 提升至 18.6 tok/s）；日常中英混合仍建議選「極速全能模式」。</li>
+              <li><strong>啟動時間</strong>：約 1.4 秒載入（原生 <code>fp16</code> KV + 內建 DSpark 草稿層）。</li>`;
+            document.getElementById("dsparkMeta").innerHTML = `參數：<code>--kv fp16 --draft dspark --draft-adapt --chunk 1024</code> · 預設溫度 0.2`;
             document.getElementById("kvHint").innerHTML =
-              "Apple Metal 引擎原生以高效 <code>FP16</code> 配置 KV 快取（32K 佔 1.16 GiB、16K 僅佔 0.66 GiB），24 GB 機型切 16K 可多釋放 512 MiB 餘裕。";
-            document.getElementById("benchPanelTitle").textContent = `${gpuName} 本機同場實測成果（SQ-10 vs SQ-15 · Metal 4 MPP）`;
+              "Strata 0.1.72 實測：Apple Silicon 採原生硬體 <code>fp16</code> KV（32K 佔 1.34 GiB）比軟體 <code>fp8</code> 快 <strong>+41%</strong>（32.1 vs 22.8 tok/s）；僅在記憶體極度吃緊時再改選 <code>fp8</code>（可省 672 MiB）。";
+            document.getElementById("benchPanelTitle").textContent = `${gpuName} 本機實測成果（Strata 0.1.72 · Metal 4 MPP）`;
             document.getElementById("benchRows").innerHTML = `
               <div class="bench-row">
-                <div><strong>🚀 SQ-15 低溫 DSpark（16K 英文寫程式）</strong></div>
+                <div><strong>🚀 SQ-10 DSpark + adapt（JSON / Agent 爆發）</strong></div>
                 <div class="bench-track"><div class="bench-fill indigo" style="width: 100%;"></div></div>
-                <div class="bench-val" style="color: #818cf8;">39.9 tok/s</div>
+                <div class="bench-val" style="color: #818cf8;">39.4–42.5 t/s</div>
               </div>
               <div class="bench-row">
-                <div><strong>🏆 SQ-10 極速全能（5 項平均 · 11.9 GiB）</strong></div>
-                <div class="bench-track"><div class="bench-fill" style="width: 70%;"></div></div>
-                <div class="bench-val" style="color: #34d399;">28.1 tok/s</div>
+                <div><strong>🏆 SQ-10 0.1.72 極速全能（fp16 KV · 6 項平均）</strong></div>
+                <div class="bench-track"><div class="bench-fill" style="width: 79%;"></div></div>
+                <div class="bench-val" style="color: #34d399;">32.1–32.9 t/s</div>
               </div>
               <div class="bench-row">
-                <div><strong>🏆 SQ-15 極速全能（5 項平均 · 15.5 GiB）</strong></div>
-                <div class="bench-track"><div class="bench-fill" style="width: 61%;"></div></div>
-                <div class="bench-val" style="color: #34d399;">24.5 tok/s</div>
+                <div>舊版 0.1.66 SQ-10（6 項平均 · 9.6K 僅 20.3）</div>
+                <div class="bench-track"><div class="bench-fill muted" style="width: 63%;"></div></div>
+                <div class="bench-val">25.75 tok/s</div>
               </div>
               <div class="bench-row">
-                <div>原版 Mac 預設（SQ-15 + DSpark · 8K 長文）</div>
-                <div class="bench-track"><div class="bench-fill muted" style="width: 25%;"></div></div>
-                <div class="bench-val">10.1 tok/s</div>
+                <div>🏆 SQ-15 0.1.72 高精度（fp16 KV · 繁中 27.3）</div>
+                <div class="bench-track"><div class="bench-fill" style="width: 60%;"></div></div>
+                <div class="bench-val" style="color: #34d399;">24.7–27.3 t/s</div>
               </div>
               <div class="bench-row">
-                <div>原版 Mac 預設（SQ-15 + DSpark · 繁中日常）</div>
-                <div class="bench-track"><div class="bench-fill muted" style="width: 22%;"></div></div>
-                <div class="bench-val">8.9 tok/s</div>
+                <div>0.1.72 軟體 fp8 KV（省 672 MiB 但掉速 -29%）</div>
+                <div class="bench-track"><div class="bench-fill muted" style="width: 55%;"></div></div>
+                <div class="bench-val">22.78 tok/s</div>
               </div>`;
             PRESETS.zh = "請用繁體中文詳細說明 Apple Silicon 統一記憶體與 Metal 4 神經加速器如何讓 26B MoE 模型順暢跑在 24 GB Mac 上，約 150 字。";
             const pInput = document.getElementById("promptInput");
@@ -1604,9 +1605,11 @@ print(resp.choices[0].message.content)`;
 
     async function shutdownGui() {
       const running = currentStatus && currentStatus.state !== "stopped";
+      const isMac = !!(currentStatus && currentStatus.platform && currentStatus.platform.is_mac);
       let stopAlso = false;
       if (running) {
-        stopAlso = confirm("模型目前仍在運行中。\n\n按「確定」：同時停止模型並釋放 12 GB 顯存後關閉控制台。\n按「取消」：僅關閉控制台視窗，保留模型在背景繼續服務。");
+        const memLabel = isMac ? "統一記憶體" : "GPU 顯存";
+        stopAlso = confirm(`模型目前仍在運行中。\n\n按「確定」：同時停止模型並釋放 ${memLabel} 後關閉控制台。\n按「取消」：僅關閉控制台視窗，保留模型在背景繼續服務。`);
       }
       await apiFetch("/api/shutdown_gui", {
         method: "POST",
@@ -1832,7 +1835,7 @@ print(resp.choices[0].message.content)`;
         default_pack: (document.getElementById("selPack") && document.getElementById("selPack").value) || "SQ-10",
         default_mode: selectedMode,
         default_context: parseInt(document.getElementById("selContext").value, 10) || 32768,
-        default_kv: document.getElementById("selKv").value || (isMac ? "fp8" : "k8v8"),
+        default_kv: document.getElementById("selKv").value || (isMac ? "fp16" : "k8v8"),
         default_chunk: parseInt(document.getElementById("selChunk").value, 10) || (isMac ? 1024 : 512),
         backend_port: parseInt(document.getElementById("inpPort").value, 10) || 8081
       };
