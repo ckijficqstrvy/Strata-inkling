@@ -206,12 +206,12 @@
         overflow: hidden;
       }
 
-      /* Compact Single-Screen Left Sidebar (ZERO vertical overflow on >= 660px height) */
+      /* Compact Single-Screen Left Sidebar (Fits 100% cleanly even in 600px MacBook Safari!) */
       .studio-rail {
         display: flex;
         flex-direction: column;
-        gap: 0.65rem;
-        padding: 0.85rem 0.8rem;
+        gap: 0.45rem;
+        padding: 0.6rem 0.7rem;
         background-color: var(--bg-rail);
         border-inline-end: 1px solid var(--border-subtle);
         block-size: 100dvb;
@@ -344,12 +344,17 @@
       /* Compact Master Power Card */
       .power-card {
         display: grid;
-        gap: 0.45rem;
-        padding: 0.6rem;
+        gap: 0.35rem;
+        padding: 0.5rem;
         border-radius: var(--r-lg);
         background-color: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         box-shadow: var(--shadow-card);
+      }
+      .power-card .btn {
+        min-block-size: 28px;
+        padding: 0.22rem 0.5rem;
+        font-size: 0.75rem;
       }
       .power-head {
         display: flex;
@@ -450,15 +455,15 @@
         position: relative;
         display: flex;
         align-items: center;
-        gap: 0.55rem;
+        gap: 0.5rem;
         inline-size: 100%;
-        min-block-size: 34px;
-        padding: 0.35rem 0.65rem;
+        min-block-size: 31px;
+        padding: 0.26rem 0.55rem;
         border: 1px solid transparent;
         border-radius: var(--r-md);
         background-color: transparent;
         color: var(--ink-secondary);
-        font-size: 0.81rem;
+        font-size: 0.79rem;
         font-weight: 500;
         text-align: start;
         cursor: pointer;
@@ -496,23 +501,23 @@
         color: var(--success);
       }
 
-      /* Ultra-Compact Bottom HUD (Side-by-Side CPU + RAM) */
+      /* Ultra-Compact Bottom HUD (3-column inline telemetry + tight dock) */
       .rail-hud {
         margin-block-start: auto;
         display: grid;
-        gap: 0.45rem;
-        padding-block-start: 0.6rem;
+        gap: 0.35rem;
+        padding-block-start: 0.45rem;
         border-block-start: 1px solid var(--border-subtle);
       }
       .hud-pair {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 0.45rem;
+        gap: 0.35rem;
       }
       .hud-mini {
         display: grid;
-        gap: 3px;
-        padding: 0.35rem 0.45rem;
+        gap: 2px;
+        padding: 0.28rem 0.4rem;
         border-radius: var(--r-md);
         background-color: var(--bg-surface);
         border: 1px solid var(--border-subtle);
@@ -577,6 +582,19 @@
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 0.3rem;
+      }
+
+      /* Compact vertical height adaptation for 13"-14" MacBook Safari viewports (~640-760px) */
+      @media (max-height: 760px) and (min-width: 981px) {
+        .studio-rail { gap: 0.32rem; padding: 0.45rem 0.65rem; }
+        .rail-logo { inline-size: 28px; block-size: 28px; }
+        .power-card { padding: 0.42rem; gap: 0.28rem; }
+        .power-card .btn { min-block-size: 26px; font-size: 0.72rem; }
+        .nav-tab { min-block-size: 28px; padding: 0.18rem 0.5rem; font-size: 0.77rem; }
+        .rail-hud { gap: 0.25rem; padding-block-start: 0.35rem; }
+        .hud-mini { padding: 0.22rem 0.36rem; }
+        .theme-opt { min-block-size: 22px; }
+        .rail-foot-links .btn-xs { min-block-size: 23px; }
       }
 
       /* Buttons */
@@ -808,6 +826,7 @@
       /* Tactile Parameter Pill Rows */
       .param-group {
         display: grid;
+        align-content: start;
         gap: 0.3rem;
       }
       .param-label-row {
@@ -868,6 +887,7 @@
       .param-inline-row {
         display: grid;
         grid-template-columns: 1fr 1fr;
+        align-items: start;
         gap: 0.75rem;
       }
       @media (max-width: 640px) { .param-inline-row { grid-template-columns: 1fr; } }
@@ -933,8 +953,8 @@
       }
       .bench-item {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 86px;
-        gap: 0.25rem 0.5rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.25rem 0.6rem;
         align-items: center;
         font-size: 0.76rem;
       }
@@ -956,6 +976,7 @@
         font-size: 0.74rem;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
 
       /* Forms */
@@ -2423,8 +2444,9 @@ print(resp.choices[0].message.content)</pre>
       document.getElementById("kvPills").innerHTML = KV_LIST.map(k => {
         const locked = !allowedKv.has(k.id);
         const pressed = state.kv === k.id;
-        const sub = locked ? (lockedKvReasons[k.id] || "鎖定") : k.sub;
-        return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} onclick="pickKv('${k.id}')">${locked ? LOCK_SVG : ""}<span>${k.label}</span><span class="sub">${escHtml(sub)}</span></button>`;
+        const reason = lockedKvReasons[k.id] || "本機不支援";
+        const sub = locked ? "鎖定" : k.sub;
+        return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} title="${locked ? escHtml(reason) : ""}" onclick="pickKv('${k.id}')">${locked ? LOCK_SVG : ""}<span>${k.label}</span><span class="sub">${escHtml(sub)}</span></button>`;
       }).join("");
 
       document.getElementById("chunkPills").innerHTML = CHUNK_LIST.map(ch => {
