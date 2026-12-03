@@ -58,8 +58,10 @@ Before sending inference requests, use the bundled client helper [scripts/win-ll
 # 3. Ensure Scenario 2 (Inkling-2-Mini) is ready on :11435
 #    - If Inkling is already ready (or Gateway auto_wake=true and Bonsai is unloaded), no SSH is needed!
 #    - If Bonsai is currently loaded, automatically unloads LM Studio and starts Inkling via SSH.
-./scripts/win-llm.sh inkling fast    # Recommended default (--draft off, k8v8, 32K, auto_wake + 15m idle unload)
+./scripts/win-llm.sh inkling fast    # Recommended default (--draft off, k8v8, 32K, ~39.4 tok/s on clean VRAM)
 ./scripts/win-llm.sh inkling dspark  # Optional: deterministic (t<=0.2) English math/code burst
+#    - For 64K+ Agents (context=65536), set GUI/gateway default_context=65536 and --kv k8v4
+#      (only +0.25 GiB over 32K k8v8 -> ~10.58 GiB total; verified 34.5 tok/s via :11435 with desktop open).
 
 # 4. Release 100% GPU VRAM on Windows host when done
 ./scripts/win-llm.sh stop
@@ -95,9 +97,11 @@ Single port `11435` exposes all four protocols simultaneously:
 
 ### Critical Rules for Remote Agents
 1. **Thinking depth (`reasoning_effort`)**: External API calls default to `none` (safe for short `max_tokens` agents; native on Strata `v0.2.24 / 0.1.72` via `STRATA_INKLING_EFFORT=none`). Pass `"reasoning_effort": "minimal" | "low" | "medium" | "high" | "xhigh" | "max"` (or `X-Thinking-Level` header) when deeper reasoning is required.
-2. **Zero-SSH Auto-Wake & Auto-Unload (`idle_unload_min: 15`)**: Windows Strata Gateway listens on `0.0.0.0:11435` (or dedicated Tailscale IP `100.x.y.z`) with `auto_wake: true` and `idle_unload_min: 15`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6s, and VRAM is automatically released after 15 minutes idle. Only if Bonsai is currently loaded must you unload Bonsai first (via `win-llm.sh inkling`).
+2. **Zero-SSH Auto-Wake & Context/KV Profiles (`32K k8v8` vs `64K k8v4`)**: Windows Strata Gateway listens on `0.0.0.0:11435` (or dedicated Tailscale IP `100.x.y.z`) with `auto_wake: true`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6–19s. Because Inkling-2-Mini uses 8 global visits + 40 SWA-1024 visits, **`64K (65536)` with `--kv k8v4`** uses `~10.58 GiB` (only `+0.25 GiB` over `32K k8v8`) and sustains **~34.5 tok/s** via `:11435` for 64K+ Agents even with desktop apps running.
 3. **Vision Security Policy**: The external Gateway only accepts inline base64 `data:image/...` URIs (local file paths and remote URLs are blocked with HTTP 400).
-4. **Ollama Embedding Contention**: Do NOT call Windows Ollama `:11434` with GPU embedding models (e.g. `qwen3-embedding:0.6b` at 32K context takes ~4.6 GB VRAM) while Scenario 1 or 2 is active, or Windows inference speed will drop by ~50%.
+4. **Background Embedding & VRAM Spill Prevention (Ollama & LM Studio)**:
+   * Never let background embedding models occupy GPU VRAM on the 12 GB Windows host. Lock both **Ollama `qwen3-embedding:0.6b`** (`num_gpu 0`, `num_ctx 8192` -> `0 MB` VRAM, ~735 ms on CPU) and **LM Studio `text-embedding-qwen3-embedding-0.6b`** (`offloadRatio: "off"`, `contextLength: 8192` -> drops LM Studio Dedicated VRAM from `2,104 MB` to `~421 MB`, ~211 ms) to CPU-only so they safely coexist with Scenario 1 & 2 (freeing ~5.8 GB VRAM total).
+   * Gateway `:11435` + Tailscale overhead is negligible (`~9–39 ms`). If remote speed drops below ~20 tok/s, check Windows `Dedicated` vs `Shared` VRAM spill and **restart Strata** after freeing VRAM (commands in [references/client-configs.md](./references/client-configs.md)).
 
 ---
 

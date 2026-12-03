@@ -22,9 +22,58 @@ Both services on the Windows GPU workstation are configured for Tailscale inboun
      }
      ```
    * Live-reloaded via `POST http://127.0.0.1:8088/api/gateway/config` with header `X-Inkling-GUI: 1` (required by GUI CSRF protection), or via the GUI console / restarting the gateway.
+   * *Context & KV profile*: Use `"default_context": 32768, "default_kv": "k8v8"` for peak speed (`~39.4 tok/s` on clean VRAM), or `"default_context": 65536, "default_kv": "k8v4"` (`~10.58 GiB` model+KV footprint, verified **`34.5 tok/s`** via `:11435` even with desktop apps running) for 64K+ Agents.
    * *Hardening tip*: If this workstation connects to untrusted LAN/Wi-Fi, either set `"api_key"` in `gateway-config.json` (protected by constant-time compare + brute-force rate limiting) or restrict `"host"` to the Windows Tailscale IP (`100.x.y.z`) instead of `0.0.0.0`.
 3. **Remote Switching via SSH (`:22`)**:
    * Windows OpenSSH Server (`sshd`) listens on Tailscale port `22` with ED25519 key auth so external machines can invoke `switch-local-llm.ps1` automatically whenever switching between Scenario 1 and Scenario 2.
+
+### 0.1 Background Embedding CPU Isolation & VRAM Spill Diagnostics (Windows 12 GB)
+
+1. **Lock Ollama `qwen3-embedding:0.6b` to CPU (`0 MB` VRAM, `num_ctx 8192`)**:
+   ```powershell
+   ollama cp qwen3-embedding:0.6b qwen3-embedding:0.6b-gpu
+   @"
+   FROM qwen3-embedding:0.6b-gpu
+   PARAMETER num_gpu 0
+   PARAMETER num_ctx 8192
+   "@ | Set-Content -Encoding utf8 Modelfile.qwen3-embed
+   ollama create qwen3-embedding:0.6b -f Modelfile.qwen3-embed
+   ollama stop qwen3-embedding:0.6b
+   # Restore GPU default anytime:
+   # ollama cp qwen3-embedding:0.6b-gpu qwen3-embedding:0.6b
+   ```
+
+2. **Lock LM Studio `text-embedding-qwen3-embedding-0.6b` to CPU (`contextLength 8192`)**:
+   Write UTF-8 (without BOM) to `%USERPROFILE%\.lmstudio\.internal\user-concrete-model-default-config\Qwen\Qwen3-Embedding-0.6B-GGUF\Qwen3-Embedding-0.6B-Q8_0.gguf.json`:
+   ```json
+   {
+     "preset": "",
+     "operation": { "fields": [] },
+     "load": {
+       "fields": [
+         { "key": "embedding.load.contextLength", "value": 8192 },
+         { "key": "embedding.load.llama.acceleration.offloadRatio", "value": "off" }
+       ]
+     }
+   }
+   ```
+   Then reload via CLI (omitting `--gpu`/`-c` so the saved default is applied):
+   ```powershell
+   lms unload text-embedding-qwen3-embedding-0.6b
+   lms load text-embedding-qwen3-embedding-0.6b --identifier text-embedding-qwen3-embedding-0.6b -y
+   ```
+
+3. **Check Per-Process Dedicated vs Shared VRAM (and Restart Strata After Freeing VRAM)**:
+   ```powershell
+   Get-Counter '\GPU Process Memory(*)\Dedicated Usage','\GPU Process Memory(*)\Shared Usage' |
+     ForEach-Object { $_.CounterSamples } |
+     Where-Object { $_.CookedValue -gt 50MB } |
+     Select-Object @{N='Proc';E={ if ($_.InstanceName -match 'pid_(\d+)_') { $p=[int]$Matches[1]; "$p " + ((Get-Process -Id $p -EA 0).ProcessName) } else { $_.InstanceName } }},
+                   @{N='Type';E={ if ($_.Path -like '*Dedicated*') {'Dedicated'} else {'Shared'} }},
+                   @{N='MB';E={[math]::Round($_.CookedValue/1MB,1)}} |
+     Sort-Object MB -Descending | Format-Table -AutoSize
+   ```
+   > **Important**: Always restart Strata (`Stop-Inkling` -> `Start-Inkling`, or via `http://127.0.0.1:8088`) after unloading background GPU consumers so `strata-inkling` reallocates back into Dedicated VRAM.
 
 ---
 

@@ -166,11 +166,12 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 
 ### 3. Windows RX 6700 XT (12 GB)：參數調校與多引擎同場實測
 
-#### RX 6700 XT 內部參數調校（`SQ-10` · 32K · 100% VRAM）
+#### RX 6700 XT 內部參數調校（`SQ-10` · 32K / 64K · 100% VRAM）
 | 組態設定 | 溫度 | 載入 | 寫程式 | 數學推導 | 繁體中文 | 5.2K Prefill | 5.2K Decode | 平均 Decode |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 🏆 **`--kv k8v8 --draft off`（預設極速全能）** | 1.0 | **8.6s** | **24.8** | **26.9** | **25.4** | **110.4 p/s** | **22.7** | **24.95 tok/s** |
-| `--kv k8v4 --draft off`（64K 自動配對） | 1.0 | 8.5s | 24.4 | 25.5 | 23.9 | 110.0 p/s | 22.5 | 24.07 tok/s |
+| 🏆 **`--kv k8v8 --draft off`（預設極速全能 · 32K）** | 1.0 | **8.6s** | **24.8** | **26.9** | **25.4** | **110.4 p/s** | **22.7** | **24.95 tok/s** |
+| 🚀 **`--kv k8v4 --draft off`（64K Agent 專用）** | 1.0 | ~9–19s | — | — | **34.5** *(256 tok · 經 Gateway)* | **95.0 p/s** | — | **34.5 tok/s** *(含桌面 3.1 GB 佔用)* |
+| `--kv k8v4 --draft off`（32K） | 1.0 | 8.5s | 24.4 | 25.5 | 23.9 | 110.0 p/s | 22.5 | 24.07 tok/s |
 | `--kv fp8 --draft off` | 1.0 | 8.5s | 24.3 | 25.2 | 23.6 | 96.9 p/s | 22.5 | 23.90 tok/s |
 | `--kv k8v8 --draft dspark`（低溫爆發） | 0.0 | 10.0s | 23.9 | **31.6** | 22.9 | — | — | 25.2 tok/s |
 | `--kv fp16 --draft dspark`（未調校） | 0.0 | 11.0s | 14.6 | 18.0 | 13.6 | ~60 p/s | ~11.5 | 14.4 tok/s |
@@ -203,3 +204,42 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 1. **保持原生 `--kv fp16`**：在 Strata `0.1.72` 上，`fp16` 比 `fp8` 快 **+41%** 且完全無損；僅在 16 GB 機型或多開大型 App 記憶體極度吃緊時，才手動切回 `fp8` 換取 672 MiB 空間（或改 `--chunk 512` 省 410 MiB 同時再微增 Decode 速度至 32.25 tok/s）。
 2. **減少統一記憶體 Swap**：執行 `SQ-15`（`TotalAlloc 15.70 GiB`）前建議先關閉 Google Chrome、Docker Desktop 等高耗 RAM 軟體；日常邊開瀏覽器多工則強烈推薦預設 `SQ-10`（僅佔 `12.09 GiB` 且快 30%）。
 3. **64K 超長上下文**：24 GB Mac 預設 Metal 工作集上限為 `17.76 GiB`；如需於 `SQ-15` 跑 64K，可暫時調整 `sudo sysctl iogpu.wired_limit_mb=19456`（重開機自動還原）。
+
+### Windows 12 GB 顯卡：64K 長上下文 Agent 調校、Embedding CPU 隔離與遠端掉速排障
+
+#### 1. 64K 上下文顯存計算與為何保留 `SQ-10`
+Inkling-2-Mini 共 48 個虛擬訪問層（24 層雙迴圈），其中**僅 8 層為 Global Attention，其餘 40 層皆為固定 1024 窗長的 SWA**（不隨上下文線性膨脹），因此在 12 GB VRAM 上開 `64K` 的額外成本極低：
+
+| 組態（`SQ-10` 權重 `9.75 GiB`） | KV + SWA Cache | 模型＋KV 合計 | 與 32K `k8v8` 差距 | 實測備註 |
+|---|---:|---:|---:|---|
+| `32K (32768)` + `k8v8` | `0.58 GiB` | **`~10.33 GiB`** | 基準 | 空顯卡可全進 VRAM（最高 `~39.4 tok/s`） |
+| `64K (65536)` + `k8v8` | `1.08 GiB` | `~10.83 GiB` | `+0.50 GiB` | 稍有桌面佔用即易擠出 VRAM |
+| 🏆 **`64K (65536)` + `k8v4`** | **`0.83 GiB`** | **`~10.58 GiB`** | **僅 `+0.25 GiB`** | **開著桌面仍可跑出 `34.5 tok/s`（推薦 64K Agent 預設）** |
+
+- 實測經由 Open Agent Gateway（`:11435`）＋ Tailscale 的額外開銷僅 **`~9–39 ms`**；若遠端掉到 `<20 tok/s`，元凶幾乎都是背景程式把顯存擠入 Windows Shared RAM（走 PCIe）。重度 64K–128K Prefill 工作流建議導向具備 Metal 4 MPP 的 **MacBook Pro M5 24 GB**（Prefill 快 4× 以上且 64K 零溢出）。
+
+#### 2. 將背景 Embedding 模型永久鎖在 CPU（0 MB VRAM，免改外部 Agent）
+- **Ollama（`qwen3-embedding:0.6b`）**：建立 CPU-only 覆寫模型（釋放 ~4.1–4.6 GB VRAM，熱執行 ~`735 ms`）：
+  ```powershell
+  ollama cp qwen3-embedding:0.6b qwen3-embedding:0.6b-gpu
+  @"
+  FROM qwen3-embedding:0.6b-gpu
+  PARAMETER num_gpu 0
+  PARAMETER num_ctx 8192
+  "@ | Set-Content -Encoding utf8 Modelfile.qwen3-embed
+  ollama create qwen3-embedding:0.6b -f Modelfile.qwen3-embed
+  ollama stop qwen3-embedding:0.6b
+  ```
+- **LM Studio（`text-embedding-qwen3-embedding-0.6b`）**：於 `%USERPROFILE%\.lmstudio\.internal\user-concrete-model-default-config\Qwen\Qwen3-Embedding-0.6B-GGUF\Qwen3-Embedding-0.6B-Q8_0.gguf.json` 設定 `contextLength: 8192` 與 `offloadRatio: "off"` 後重新載入（Dedicated VRAM 由 `2,104 MB` 降至 `421 MB`，熱執行僅 `211 ms`）。
+
+#### 3. Windows VRAM 溢出快速檢診與重啟要領
+```powershell
+Get-Counter '\GPU Process Memory(*)\Dedicated Usage','\GPU Process Memory(*)\Shared Usage' |
+  ForEach-Object { $_.CounterSamples } |
+  Where-Object { $_.CookedValue -gt 50MB } |
+  Select-Object @{N='Proc';E={ if ($_.InstanceName -match 'pid_(\d+)_') { $p=[int]$Matches[1]; "$p " + ((Get-Process -Id $p -EA 0).ProcessName) } else { $_.InstanceName } }},
+                @{N='Type';E={ if ($_.Path -like '*Dedicated*') {'Dedicated'} else {'Shared'} }},
+                @{N='MB';E={[math]::Round($_.CookedValue/1MB,1)}} |
+  Sort-Object MB -Descending | Format-Table -AutoSize
+```
+- **清出顯存後務必重啟 Strata**：已在運行中的 `strata-inkling` 不會自動把先前溢入 Shared 的緩衝搬回 VRAM，重啟後即可立刻恢復滿速。
