@@ -8,6 +8,9 @@ packs/
 # Runtime logs, PID state, and browser app profile
 logs/
 gui/.app-profile/
+archive/downloads/
+archive/logs/
+archive/gui-app-profile/
 
 # Machine-specific generated configs (may contain local paths or API key) and app shortcuts
 strata-inkling-*.json
