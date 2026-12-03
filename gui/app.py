@@ -1339,11 +1339,26 @@ class GuiHandler(BaseHTTPRequestHandler):
         if p == "/api/open_chat":
             st = get_status()
             url = st["endpoints"]["chat_ui"]
+            opened = False
             if IS_MAC:
-                subprocess.Popen(["open", "-a", "Safari", url], start_new_session=True)
+                try:
+                    subprocess.Popen(["open", "-a", "Safari", url], start_new_session=True)
+                    opened = True
+                except Exception:
+                    opened = bool(webbrowser.open(url))
+            elif IS_WIN:
+                try:
+                    os.startfile(url)  # type: ignore[attr-defined]
+                    opened = True
+                except Exception:
+                    try:
+                        subprocess.Popen(["cmd", "/c", "start", "", url], creationflags=CREATE_NO_WINDOW)
+                        opened = True
+                    except Exception:
+                        opened = bool(webbrowser.open(url))
             else:
-                webbrowser.open(url)
-            return self._send_json({"ok": True, "url": url})
+                opened = bool(webbrowser.open(url))
+            return self._send_json({"ok": True, "url": url, "opened": opened})
         if p == "/api/open_folder":
             body = self._read_body_json()
             target = LOGS_DIR if body.get("target") == "logs" else ROOT
