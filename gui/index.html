@@ -38,68 +38,49 @@
     @layer tokens {
       :root {
         color-scheme: light dark;
-        --in-oklab: ;
+        &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+        &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
 
-        /* Theme override reflected from <meta name="color-scheme"> per Modern Web Guidance */
-        &:has(> head > meta[name="color-scheme"][content="dark"]) {
-          color-scheme: dark;
-        }
-        &:has(> head > meta[name="color-scheme"][content="light"]) {
-          color-scheme: light;
-        }
-
-        /* Editorial Porcelain Light <-> Obsidian Studio Dark tokens via light-dark() */
         --bg-canvas: #09090b;
-        --bg-rail: #111114;
-        --bg-surface: #141418;
-        --bg-card: #1a1a1f;
-        --bg-hover: #24242b;
-        --bg-input: #0e0e12;
-        --bg-code: #0c0c10;
+        --bg-rail: #101014;
+        --bg-surface: #141419;
+        --bg-card: #1a1a20;
+        --bg-hover: #24242c;
+        --bg-input: #0d0d11;
+        --bg-code: #0b0b0f;
 
-        --border-subtle: #232329;
-        --border-default: #2f2f38;
-        --border-strong: #454552;
+        --border-subtle: #23232a;
+        --border-default: #30303a;
+        --border-strong: #484857;
 
         --ink-primary: #f4f4f6;
         --ink-secondary: #a1a1aa;
-        --ink-muted: #71717a;
+        --ink-muted: #7c7c88;
 
         --accent: #38bdf8;
         --accent-strong: #0284c7;
         --accent-ink: #ffffff;
-        --success: #22c55e;
-        --success-strong: #15803d;
-        --warning: #f59e0b;
-        --danger: #f43f5e;
+        --success: #34d399;
+        --success-strong: #059669;
+        --warning: #fbbf24;
+        --danger: #fb7185;
         --violet: #a78bfa;
 
         --hatch-bg: repeating-linear-gradient(
           -45deg,
-          transparent 0 6px,
-          rgba(161, 161, 170, 0.08) 6px 12px
+          transparent 0 5px,
+          rgba(161, 161, 170, 0.09) 5px 10px
         );
+        --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 6px 20px rgba(0, 0, 0, 0.24);
+        --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.56);
 
-        --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
-        --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.55);
-
-        /* Typography */
         --font-sans: "Geist", "Manrope", "SF Pro Display", "PingFang TC", "Microsoft JhengHei UI", system-ui, sans-serif;
         --font-mono: "Geist Mono", "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
-
-        /* Spacing & Radius */
-        --sp-1: 0.25rem;
-        --sp-2: 0.5rem;
-        --sp-3: 0.75rem;
-        --sp-4: 1rem;
-        --sp-5: 1.25rem;
-        --sp-6: 1.5rem;
-        --sp-8: 2rem;
 
         --r-sm: 0.375rem;
         --r-md: 0.5rem;
         --r-lg: 0.75rem;
-        --r-xl: 1rem;
+        --r-xl: 0.875rem;
         --r-full: 9999px;
 
         --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -108,25 +89,19 @@
         scrollbar-color: var(--border-strong) var(--bg-rail);
       }
 
-      @supports (background: linear-gradient(in oklab, white, black)) {
-        :root {
-          --in-oklab: in oklab;
-        }
-      }
-
       @supports (color: light-dark(white, black)) {
         :root {
-          --bg-canvas: light-dark(#f6f6f4, #09090b);
-          --bg-rail: light-dark(#efefe9, #101014);
+          --bg-canvas: light-dark(#f5f5f2, #09090b);
+          --bg-rail: light-dark(#ecece7, #101014);
           --bg-surface: light-dark(#ffffff, #141419);
-          --bg-card: light-dark(#fafaf8, #1a1a20);
-          --bg-hover: light-dark(#ecece6, #24242c);
+          --bg-card: light-dark(#f8f8f5, #1a1a20);
+          --bg-hover: light-dark(#e9e9e2, #24242c);
           --bg-input: light-dark(#ffffff, #0d0d11);
-          --bg-code: light-dark(#f3f3ee, #0b0b0f);
+          --bg-code: light-dark(#f2f2ec, #0b0b0f);
 
-          --border-subtle: light-dark(#e5e5df, #23232a);
-          --border-default: light-dark(#d4d4cc, #30303a);
-          --border-strong: light-dark(#a8a89e, #484857);
+          --border-subtle: light-dark(#e2e2db, #23232a);
+          --border-default: light-dark(#d0d0c7, #30303a);
+          --border-strong: light-dark(#a1a196, #484857);
 
           --ink-primary: light-dark(#141416, #f4f4f6);
           --ink-secondary: light-dark(#52525b, #a1a1aa);
@@ -142,58 +117,31 @@
 
           --hatch-bg: repeating-linear-gradient(
             -45deg,
-            transparent 0 6px,
-            color-mix(in oklab, var(--ink-muted) 11%, transparent) 6px 12px
+            transparent 0 5px,
+            color-mix(in oklab, var(--ink-muted) 12%, transparent) 5px 10px
           );
           --shadow-card: light-dark(
             0 1px 2px rgba(0, 0, 0, 0.05),
-            0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.25)
+            0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 6px 20px rgba(0, 0, 0, 0.24)
           );
           --shadow-float: light-dark(
-            0 16px 40px rgba(0, 0, 0, 0.14),
-            0 20px 48px rgba(0, 0, 0, 0.58)
+            0 14px 36px rgba(0, 0, 0, 0.14),
+            0 18px 44px rgba(0, 0, 0, 0.56)
           );
-        }
-      }
-
-      @media (prefers-color-scheme: light) {
-        :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) {
-          --bg-canvas: #f6f6f4;
-          --bg-rail: #efefe9;
-          --bg-surface: #ffffff;
-          --bg-card: #fafaf8;
-          --bg-hover: #ecece6;
-          --bg-input: #ffffff;
-          --bg-code: #f3f3ee;
-          --border-subtle: #e5e5df;
-          --border-default: #d4d4cc;
-          --border-strong: #a8a89e;
-          --ink-primary: #141416;
-          --ink-secondary: #52525b;
-          --ink-muted: #6b6b76;
-          --accent: #0284c7;
-          --accent-strong: #0369a1;
-          --success: #15803d;
-          --success-strong: #166534;
-          --warning: #b45309;
-          --danger: #be123c;
-          --violet: #6d28d9;
         }
       }
     }
 
     @layer base {
-      *, *::before, *::after {
-        box-sizing: inherit;
-      }
+      *, *::before, *::after { box-sizing: inherit; }
 
       body {
         min-block-size: 100dvb;
         background-color: var(--bg-canvas);
         color: var(--ink-primary);
         font-family: var(--font-sans);
-        font-size: 0.875rem;
-        line-height: 1.5;
+        font-size: 0.84rem;
+        line-height: 1.45;
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
       }
@@ -206,17 +154,13 @@
       h1, h2, h3 {
         font-weight: 600;
         letter-spacing: -0.02em;
-        line-height: 1.25;
-      }
-
-      p {
-        text-wrap: pretty;
+        line-height: 1.2;
       }
 
       code {
         font-family: var(--font-mono);
-        font-size: 0.78rem;
-        padding: 0.12rem 0.4rem;
+        font-size: 0.74rem;
+        padding: 0.08rem 0.35rem;
         border-radius: var(--r-sm);
         background-color: var(--bg-code);
         border: 1px solid var(--border-subtle);
@@ -230,11 +174,11 @@
       }
 
       @supports not (scrollbar-color: auto) {
-        ::-webkit-scrollbar { width: 12px; height: 12px; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
         ::-webkit-scrollbar-track { background: var(--bg-rail); }
         ::-webkit-scrollbar-thumb {
           background: var(--border-strong);
-          border-radius: 6px;
+          border-radius: 5px;
           border: 2px solid var(--bg-rail);
         }
       }
@@ -243,10 +187,10 @@
     @layer layout {
       .skip-link {
         position: fixed;
-        inset-block-start: var(--sp-3);
-        inset-inline-start: var(--sp-3);
+        inset-block-start: 0.75rem;
+        inset-inline-start: 0.75rem;
         z-index: 1000;
-        padding: var(--sp-2) var(--sp-4);
+        padding: 0.5rem 1rem;
         border-radius: var(--r-md);
         background-color: var(--accent-strong);
         color: var(--accent-ink);
@@ -254,148 +198,176 @@
         text-decoration: none;
       }
 
-      /* Full-Viewport Split Workstation App Shell */
+      /* Desktop Single-Screen App Shell (fits 100dvb cleanly on 14" MacBook Pro & 1080p) */
       .workstation {
         display: grid;
-        grid-template-columns: 276px minmax(0, 1fr);
-        min-block-size: 100dvb;
+        grid-template-columns: 244px minmax(0, 1fr);
+        block-size: 100dvb;
+        overflow: hidden;
       }
 
-      /* Left Studio Navigation & Telemetry Rail */
+      /* Compact Single-Screen Left Sidebar (ZERO vertical overflow on >= 660px height) */
       .studio-rail {
-        position: sticky;
-        inset-block-start: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding: 0.85rem 0.8rem;
+        background-color: var(--bg-rail);
+        border-inline-end: 1px solid var(--border-subtle);
+        block-size: 100dvb;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        min-inline-size: 0;
+      }
+
+      /* Main Stage: Fixed Header KPI Ribbon + Flexible Split Body */
+      .stage {
+        min-inline-size: 0;
         block-size: 100dvb;
         display: flex;
         flex-direction: column;
-        gap: var(--sp-4);
-        padding: var(--sp-5) var(--sp-4);
-        background-color: var(--bg-rail);
-        border-inline-end: 1px solid var(--border-subtle);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-gutter: stable;
-      }
-
-      /* Right Main Stage */
-      .stage {
-        min-inline-size: 0;
-        display: flex;
-        flex-direction: column;
+        overflow: hidden;
       }
 
       .stage-inner {
-        inline-size: 100%;
-        max-inline-size: 1240px;
-        margin-inline: auto;
-        padding: var(--sp-6) var(--sp-8) var(--sp-8);
-        display: grid;
-        gap: var(--sp-6);
+        flex: 1 1 auto;
+        min-block-size: 0;
+        min-inline-size: 0;
+        padding: 0.9rem 1.25rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        overflow: hidden;
       }
 
-      /* Responsive Mobile Top Header */
+      .tab-panel {
+        flex: 1 1 auto;
+        min-block-size: 0;
+        min-inline-size: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        overflow: hidden;
+      }
+      .tab-panel[hidden] {
+        display: none;
+      }
+
+      /* Two-Column Workspace Split: LEFT = 操控區, RIGHT = 觀測區 */
+      .workspace-split {
+        flex: 1 1 auto;
+        min-block-size: 0;
+        min-inline-size: 0;
+        display: grid;
+        gap: 0.75rem;
+        overflow: hidden;
+      }
+      .split-control-observe { grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.95fr); }
+      .split-playground      { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); }
+      .split-gateway         { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); }
+      .split-even            { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+      .zone-pane {
+        min-block-size: 0;
+        min-inline-size: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+        padding-inline-end: 2px;
+      }
+
       .mobile-bar {
         display: none;
         align-items: center;
         justify-content: space-between;
-        gap: var(--sp-3);
-        padding: var(--sp-3) var(--sp-4);
+        gap: 0.75rem;
+        padding: 0.65rem 1rem;
         background-color: var(--bg-rail);
         border-block-end: 1px solid var(--border-subtle);
-        position: sticky;
-        inset-block-start: 0;
-        z-index: 40;
       }
 
-      @media (max-width: 960px) {
+      @media (max-width: 980px), (max-height: 620px) {
         .workstation {
           grid-template-columns: 1fr;
+          block-size: auto;
+          min-block-size: 100dvb;
+          overflow: visible;
         }
-        .mobile-bar {
-          display: flex;
-        }
+        .mobile-bar { display: flex; }
         .studio-rail {
-          position: static;
           block-size: auto;
           border-inline-end: 0;
           border-block-end: 1px solid var(--border-subtle);
-          padding: var(--sp-4);
         }
-        .studio-rail.collapsed {
-          display: none;
+        .studio-rail.collapsed { display: none; }
+        .stage, .stage-inner, .tab-panel, .workspace-split, .zone-pane {
+          block-size: auto;
+          overflow: visible;
         }
-        .stage-inner {
-          padding: var(--sp-4);
+        .split-control-observe, .split-playground, .split-gateway, .split-even {
+          grid-template-columns: 1fr;
         }
       }
     }
 
     @layer components {
-      /* Brand Header in Rail */
+      /* Compact Rail Brand */
       .rail-brand {
         display: flex;
         align-items: center;
-        gap: var(--sp-3);
+        gap: 0.6rem;
+        padding-inline: 0.15rem;
       }
-
       .rail-logo {
-        inline-size: 38px;
-        block-size: 38px;
-        border-radius: var(--r-lg);
+        inline-size: 32px;
+        block-size: 32px;
+        border-radius: var(--r-md);
         border: 1px solid var(--border-default);
         background-color: var(--bg-surface);
-        padding: 3px;
+        padding: 2px;
         flex: none;
-        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
       }
-
-      .rail-title-wrap {
-        min-inline-size: 0;
-      }
-
       .rail-title {
-        font-size: 0.95rem;
+        font-size: 0.9rem;
         font-weight: 700;
-        color: var(--ink-primary);
-        letter-spacing: -0.02em;
+        line-height: 1.15;
       }
-
       .rail-ver {
         font-family: var(--font-mono);
-        font-size: 0.72rem;
+        font-size: 0.68rem;
         color: var(--ink-muted);
       }
 
-      /* Engine Master Power Card (Pinned in Rail) */
+      /* Compact Master Power Card */
       .power-card {
         display: grid;
-        gap: var(--sp-3);
-        padding: var(--sp-3);
+        gap: 0.45rem;
+        padding: 0.6rem;
         border-radius: var(--r-lg);
         background-color: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         box-shadow: var(--shadow-card);
       }
-
       .power-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--sp-2);
+        gap: 0.4rem;
       }
-
       .live-badge {
         display: inline-flex;
         align-items: center;
-        gap: var(--sp-2);
-        font-size: 0.75rem;
+        gap: 0.4rem;
+        font-size: 0.74rem;
         font-weight: 600;
         color: var(--ink-secondary);
       }
-
       .dot {
-        inline-size: 8px;
-        block-size: 8px;
+        inline-size: 7px;
+        block-size: 7px;
         border-radius: var(--r-full);
         background-color: var(--ink-muted);
         flex: none;
@@ -409,7 +381,6 @@
           animation: pulse-dot 1.2s var(--ease-out) infinite;
         }
       }
-
       @keyframes pulse-dot {
         0%, 100% { opacity: 1; transform: scale(1); }
         50% { opacity: 0.35; transform: scale(0.75); }
@@ -417,55 +388,58 @@
 
       .mono-pill {
         font-family: var(--font-mono);
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         font-variant-numeric: tabular-nums;
-        padding: 0.12rem 0.45rem;
+        padding: 0.1rem 0.4rem;
         border-radius: var(--r-full);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
         color: var(--ink-muted);
+        white-space: nowrap;
+      }
+
+      .rail-substate {
+        font-size: 0.7rem;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .power-actions {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: var(--sp-2);
+        gap: 0.35rem;
       }
+      .power-actions .btn-full { grid-column: 1 / -1; }
 
-      .power-actions .btn-full {
-        grid-column: 1 / -1;
-      }
-
-      /* Vertical Studio Nav with CSS Anchor Positioning Active Bar */
+      /* Compact Vertical Nav with Anchor Positioning Active Indicator */
       .rail-nav {
         position: relative;
         display: grid;
-        gap: var(--sp-1);
+        gap: 2px;
       }
-
       .rail-nav::before {
         content: "";
         position: absolute;
         position-anchor: --active-nav;
-        inset-block-start: calc(anchor(self-start) + 6px);
-        inset-block-end: calc(anchor(self-end) + 6px);
+        inset-block-start: calc(anchor(self-start) + 5px);
+        inset-block-end: calc(anchor(self-end) + 5px);
         inset-inline-start: 0;
         border-inline-start: 3px solid var(--accent);
         border-radius: var(--r-full);
         pointer-events: none;
         @media (prefers-reduced-motion: no-preference) {
-          transition: inset 240ms var(--ease-out);
+          transition: inset 220ms var(--ease-out);
         }
       }
-
       @supports not (position-anchor: --active-nav) {
-        .rail-nav::before {
-          content: none;
-        }
+        .rail-nav::before { content: none; }
         .nav-tab[aria-selected="true"]::after {
           content: "";
           position: absolute;
-          inset-block: 6px;
+          inset-block: 5px;
           inset-inline-start: 0;
           border-inline-start: 3px solid var(--accent);
           border-radius: var(--r-full);
@@ -476,34 +450,26 @@
         position: relative;
         display: flex;
         align-items: center;
-        gap: var(--sp-3);
+        gap: 0.55rem;
         inline-size: 100%;
-        min-block-size: 40px;
-        padding: var(--sp-2) var(--sp-3);
+        min-block-size: 34px;
+        padding: 0.35rem 0.65rem;
         border: 1px solid transparent;
         border-radius: var(--r-md);
         background-color: transparent;
         color: var(--ink-secondary);
-        font-size: 0.875rem;
+        font-size: 0.81rem;
         font-weight: 500;
         text-align: start;
         cursor: pointer;
         user-select: none;
-        transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+        transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
       }
-
-      .nav-tab svg {
-        inline-size: 17px;
-        block-size: 17px;
-        flex: none;
-        opacity: 0.85;
-      }
-
+      .nav-tab svg { inline-size: 15px; block-size: 15px; flex: none; opacity: 0.85; }
       .nav-tab:hover:not([aria-selected="true"]) {
         background-color: var(--bg-hover);
         color: var(--ink-primary);
       }
-
       .nav-tab[aria-selected="true"] {
         anchor-name: --active-nav;
         background-color: var(--bg-surface);
@@ -511,18 +477,14 @@
         color: var(--ink-primary);
         font-weight: 600;
       }
-
-      .nav-tab[aria-selected="true"] svg {
-        color: var(--accent);
-        opacity: 1;
-      }
+      .nav-tab[aria-selected="true"] svg { color: var(--accent); opacity: 1; }
 
       .nav-badge {
         margin-inline-start: auto;
         font-family: var(--font-mono);
-        font-size: 0.7rem;
+        font-size: 0.66rem;
         font-variant-numeric: tabular-nums;
-        padding: 0.1rem 0.45rem;
+        padding: 0.08rem 0.4rem;
         border-radius: var(--r-full);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
@@ -534,31 +496,42 @@
         color: var(--success);
       }
 
-      /* Rail Telemetry HUD & Footer Controls */
+      /* Ultra-Compact Bottom HUD (Side-by-Side CPU + RAM) */
       .rail-hud {
         margin-block-start: auto;
         display: grid;
-        gap: var(--sp-3);
-        padding-block-start: var(--sp-4);
+        gap: 0.45rem;
+        padding-block-start: 0.6rem;
         border-block-start: 1px solid var(--border-subtle);
       }
-
-      .hud-meter {
+      .hud-pair {
         display: grid;
-        gap: 0.25rem;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.45rem;
       }
-
+      .hud-mini {
+        display: grid;
+        gap: 3px;
+        padding: 0.35rem 0.45rem;
+        border-radius: var(--r-md);
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+      }
       .hud-row {
         display: flex;
         justify-content: space-between;
-        gap: var(--sp-2);
-        font-size: 0.72rem;
-        color: var(--ink-secondary);
+        gap: 4px;
+        font-size: 0.67rem;
+        color: var(--ink-muted);
         font-variant-numeric: tabular-nums;
       }
-
+      .hud-row strong {
+        color: var(--ink-primary);
+        font-family: var(--font-mono);
+        font-weight: 600;
+      }
       .hud-bar {
-        block-size: 5px;
+        block-size: 4px;
         border-radius: var(--r-full);
         background-color: var(--bg-hover);
         overflow: clip;
@@ -569,11 +542,10 @@
         border-radius: var(--r-full);
         background-color: var(--accent);
         @media (prefers-reduced-motion: no-preference) {
-          transition: inline-size 320ms var(--ease-out);
+          transition: inline-size 300ms var(--ease-out);
         }
       }
 
-      /* Three-State Theme Switcher (System / Light / Dark) */
       .theme-switch {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -583,22 +555,18 @@
         background-color: var(--bg-canvas);
         border: 1px solid var(--border-subtle);
       }
-
       .theme-opt {
-        min-block-size: 28px;
-        padding: 0.2rem 0.35rem;
+        min-block-size: 24px;
+        padding: 0.1rem 0.25rem;
         border: 0;
         border-radius: calc(var(--r-md) - 2px);
         background-color: transparent;
         color: var(--ink-muted);
-        font-size: 0.72rem;
+        font-size: 0.68rem;
         font-weight: 600;
         cursor: pointer;
-        transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
       }
-      .theme-opt:hover:not([aria-pressed="true"]) {
-        color: var(--ink-primary);
-      }
+      .theme-opt:hover:not([aria-pressed="true"]) { color: var(--ink-primary); }
       .theme-opt[aria-pressed="true"] {
         background-color: var(--bg-surface);
         color: var(--ink-primary);
@@ -608,43 +576,32 @@
       .rail-foot-links {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: var(--sp-1);
+        gap: 0.3rem;
       }
 
-      /* Tactile Buttons */
+      /* Buttons */
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: var(--sp-2);
-        min-block-size: 36px;
-        padding: var(--sp-2) var(--sp-3);
+        gap: 0.35rem;
+        min-block-size: 32px;
+        padding: 0.3rem 0.7rem;
         border-radius: var(--r-md);
         border: 1px solid var(--border-default);
         background-color: var(--bg-card);
         color: var(--ink-primary);
-        font-size: 0.84rem;
+        font-size: 0.78rem;
         font-weight: 600;
         cursor: pointer;
         user-select: none;
-        transition:
-          background-color 180ms var(--ease-out),
-          border-color 180ms var(--ease-out),
-          transform 160ms var(--ease-out),
-          opacity 180ms var(--ease-out);
+        white-space: nowrap;
+        transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 140ms var(--ease-out), opacity 160ms var(--ease-out);
       }
-      .btn svg { inline-size: 15px; block-size: 15px; flex: none; }
-      .btn:hover:not(:disabled) {
-        background-color: var(--bg-hover);
-        border-color: var(--border-strong);
-      }
-      .btn:active:not(:disabled) {
-        transform: scale(0.98);
-      }
-      .btn:disabled {
-        opacity: 0.36;
-        cursor: not-allowed;
-      }
+      .btn svg { inline-size: 14px; block-size: 14px; flex: none; }
+      .btn:hover:not(:disabled) { background-color: var(--bg-hover); border-color: var(--border-strong); }
+      .btn:active:not(:disabled) { transform: scale(0.98); }
+      .btn:disabled { opacity: 0.36; cursor: not-allowed; }
 
       .btn-primary {
         background-color: var(--accent-strong);
@@ -652,18 +609,16 @@
         color: var(--accent-ink);
       }
       .btn-primary:hover:not(:disabled) {
-        background-color: color-mix(in oklab, var(--accent-strong) 85%, white);
+        background-color: color-mix(in oklab, var(--accent-strong) 84%, white);
       }
-
       .btn-success {
         background-color: var(--success-strong);
         border-color: var(--success);
         color: #ffffff;
       }
       .btn-success:hover:not(:disabled) {
-        background-color: color-mix(in oklab, var(--success-strong) 86%, white);
+        background-color: color-mix(in oklab, var(--success-strong) 84%, white);
       }
-
       .btn-danger {
         background-color: color-mix(in oklab, var(--danger) 14%, transparent);
         border-color: color-mix(in oklab, var(--danger) 42%, transparent);
@@ -672,7 +627,6 @@
       .btn-danger:hover:not(:disabled) {
         background-color: color-mix(in oklab, var(--danger) 24%, transparent);
       }
-
       .btn-ghost {
         background-color: transparent;
         border-color: var(--border-subtle);
@@ -682,190 +636,268 @@
         background-color: var(--bg-hover);
         color: var(--ink-primary);
       }
-
-      .btn-sm {
-        min-block-size: 30px;
-        padding: 0.25rem 0.65rem;
-        font-size: 0.76rem;
+      .btn-xs {
+        min-block-size: 26px;
+        padding: 0.15rem 0.5rem;
+        font-size: 0.7rem;
       }
 
-      /* Warnings & Alert Strips */
-      .banner-stack {
+      /* Page Header + Dedicated 4-KPI Focus Ribbon (Per-Page Focus!) */
+      .page-top {
+        flex: none;
         display: grid;
-        gap: var(--sp-2);
+        gap: 0.55rem;
       }
-      .banner-stack:empty {
-        display: none;
-      }
-
-      .banner {
+      .page-title-bar {
         display: flex;
-        align-items: flex-start;
-        gap: var(--sp-3);
-        padding: var(--sp-3) var(--sp-4);
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+      .page-h1 {
+        font-size: 1.15rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .page-subtitle {
+        font-size: 0.76rem;
+        color: var(--ink-secondary);
+      }
+
+      .kpi-ribbon {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      @media (max-width: 780px) {
+        .kpi-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      .kpi-tile {
+        display: grid;
+        gap: 2px;
+        padding: 0.55rem 0.8rem;
         border-radius: var(--r-lg);
-        border: 1px solid var(--border-default);
         background-color: var(--bg-surface);
-        font-size: 0.8rem;
+        border: 1px solid var(--border-subtle);
+        box-shadow: var(--shadow-card);
+        min-inline-size: 0;
       }
-      .banner svg { inline-size: 16px; block-size: 16px; flex: none; margin-block-start: 2px; }
-      .banner-warn {
-        border-color: color-mix(in oklab, var(--warning) 45%, transparent);
-        background-color: color-mix(in oklab, var(--warning) 10%, var(--bg-surface));
+      .kpi-k {
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .kpi-v {
+        font-family: var(--font-mono);
+        font-size: 1.15rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.25;
         color: var(--ink-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
-      .banner-warn svg { color: var(--warning); }
-
-      /* Tab Panels */
-      .tab-panel[hidden] {
-        display: none;
-      }
-      .panel-stack {
-        display: grid;
-        gap: var(--sp-5);
-      }
-
-      /* Editorial Hero Bento (Asymmetric 1.25fr 1fr) */
-      .hero-bento {
-        display: grid;
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-        gap: var(--sp-4);
-      }
-      @media (max-width: 1080px) {
-        .hero-bento {
-          grid-template-columns: 1fr;
-        }
+      .kpi-sub {
+        font-size: 0.68rem;
+        color: var(--ink-secondary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
-      .surface-card {
+      /* Zone Cards with Explicit "操控 / 觀測" Role Tags */
+      .zone-card {
         background-color: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         border-radius: var(--r-xl);
-        padding: var(--sp-6);
+        padding: 0.9rem 1rem;
         box-shadow: var(--shadow-card);
-      }
-      @supports (corner-shape: squircle) {
-        .surface-card, .power-card { corner-shape: squircle; }
-      }
-
-      .eyebrow {
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: var(--accent);
-        letter-spacing: 0.04em;
-        margin-block-end: var(--sp-2);
-        display: flex;
-        align-items: center;
-        gap: var(--sp-2);
-        flex-wrap: wrap;
-      }
-
-      .hero-title {
-        font-size: clamp(1.5rem, 1.2rem + 1.1vw, 2.1rem);
-        font-weight: 700;
-        letter-spacing: -0.03em;
-        line-height: 1.18;
-        text-wrap: balance;
-        color: var(--ink-primary);
-      }
-
-      .hero-sub {
-        margin-block-start: var(--sp-2);
-        font-size: 0.875rem;
-        color: var(--ink-secondary);
-        max-inline-size: 56ch;
-      }
-
-      /* Oversized Speed Telemetry Strip */
-      .hero-metrics {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--sp-4);
-        margin-block-start: var(--sp-6);
-        padding-block-start: var(--sp-5);
-        border-block-start: 1px solid var(--border-subtle);
-      }
-      @media (max-width: 600px) {
-        .hero-metrics { grid-template-columns: 1fr; }
-      }
-
-      .stat-big {
-        font-family: var(--font-mono);
-        font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.85rem);
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        line-height: 1.15;
-        color: var(--ink-primary);
-      }
-      .stat-big.accent { color: var(--success); }
-      .stat-label {
-        font-size: 0.74rem;
-        color: var(--ink-muted);
-        margin-block-start: 0.2rem;
-      }
-
-      /* Interactive Live Memory / VRAM Envelope Card */
-      .envelope-card {
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        gap: var(--sp-4);
+        gap: 0.7rem;
+        min-inline-size: 0;
+      }
+      .zone-card-grow {
+        flex: 1 1 auto;
+        min-block-size: 0;
       }
 
-      .envelope-head {
+      .zone-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        padding-block-end: 0.45rem;
+        border-block-end: 1px solid var(--border-subtle);
+      }
+      .zone-head-left {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-inline-size: 0;
+      }
+      .role-tag {
+        font-family: var(--font-mono);
+        font-size: 0.64rem;
+        font-weight: 700;
+        padding: 0.1rem 0.42rem;
+        border-radius: var(--r-sm);
+        letter-spacing: 0.03em;
+        flex: none;
+      }
+      .role-tag.ctrl {
+        background-color: color-mix(in oklab, var(--accent) 16%, transparent);
+        border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
+        color: var(--accent);
+      }
+      .role-tag.obs {
+        background-color: color-mix(in oklab, var(--success) 14%, transparent);
+        border: 1px solid color-mix(in oklab, var(--success) 40%, transparent);
+        color: var(--success);
+      }
+      .zone-title {
+        font-size: 0.88rem;
+        font-weight: 600;
+      }
+
+      /* Mode Selector Compact Cards */
+      .mode-pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+      }
+      @media (max-width: 640px) { .mode-pair { grid-template-columns: 1fr; } }
+
+      .mode-tile {
+        display: grid;
+        gap: 0.2rem;
+        text-align: start;
+        padding: 0.6rem 0.75rem;
+        border-radius: var(--r-lg);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-card);
+        cursor: pointer;
+        transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+      }
+      .mode-tile:hover { border-color: var(--border-strong); }
+      .mode-tile[aria-pressed="true"] {
+        border-color: var(--accent);
+        background-color: color-mix(in oklab, var(--accent) 10%, var(--bg-card));
+      }
+      .mode-tile-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+      }
+      .mode-tile-name { font-size: 0.82rem; font-weight: 700; }
+      .mode-tile-speed { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: var(--accent); }
+      .mode-tile-desc { font-size: 0.72rem; color: var(--ink-secondary); }
+
+      /* Tactile Parameter Pill Rows */
+      .param-group {
+        display: grid;
+        gap: 0.3rem;
+      }
+      .param-label-row {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: var(--sp-2);
+        gap: 0.5rem;
+      }
+      .param-label { font-size: 0.76rem; font-weight: 600; color: var(--ink-primary); }
+      .param-hint  { font-size: 0.68rem; color: var(--ink-muted); }
+
+      .pill-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
       }
 
-      .envelope-title {
-        font-size: 0.95rem;
-        font-weight: 600;
-      }
-
-      .envelope-cap {
+      .opt-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-block-size: 30px;
+        padding: 0.2rem 0.65rem;
+        border-radius: var(--r-md);
+        border: 1px solid var(--border-default);
+        background-color: var(--bg-card);
+        color: var(--ink-primary);
         font-family: var(--font-mono);
-        font-size: 0.78rem;
+        font-size: 0.75rem;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
-        color: var(--ink-secondary);
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
       }
+      .opt-pill .sub {
+        font-family: var(--font-sans);
+        font-size: 0.67rem;
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+      .opt-pill:hover:not(:disabled) { background-color: var(--bg-hover); border-color: var(--border-strong); }
+      .opt-pill[aria-pressed="true"] {
+        border-color: var(--accent);
+        background-color: color-mix(in oklab, var(--accent) 16%, var(--bg-card));
+      }
+      .opt-pill[aria-pressed="true"] .sub { color: var(--accent); }
+      .opt-pill:disabled {
+        background-image: var(--hatch-bg);
+        background-color: var(--bg-canvas);
+        border-color: var(--border-subtle);
+        color: var(--ink-muted);
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .opt-pill svg { inline-size: 11px; block-size: 11px; flex: none; }
 
+      .param-inline-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+      }
+      @media (max-width: 640px) { .param-inline-row { grid-template-columns: 1fr; } }
+
+      /* Live Memory Envelope Bar (Observe Pane) */
       .vram-track {
         display: flex;
-        block-size: 20px;
+        block-size: 16px;
         border-radius: var(--r-md);
         background-color: var(--bg-card);
         border: 1px solid var(--border-default);
         overflow: clip;
       }
-
       .vram-seg-model {
         background-color: var(--accent);
-        @media (prefers-reduced-motion: no-preference) {
-          transition: inline-size 320ms var(--ease-out);
-        }
+        @media (prefers-reduced-motion: no-preference) { transition: inline-size 280ms var(--ease-out); }
       }
       .vram-seg-kv {
         background-color: var(--violet);
-        @media (prefers-reduced-motion: no-preference) {
-          transition: inline-size 320ms var(--ease-out);
-        }
+        @media (prefers-reduced-motion: no-preference) { transition: inline-size 280ms var(--ease-out); }
       }
-      .vram-seg-free {
-        flex: 1;
-        background-color: transparent;
-      }
+      .vram-seg-free { flex: 1; }
 
       .vram-legend {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--sp-2);
+        gap: 0.45rem;
       }
-
       .vram-legend-item {
-        padding: var(--sp-2) var(--sp-3);
+        padding: 0.4rem 0.55rem;
         border-radius: var(--r-md);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
@@ -873,388 +905,94 @@
       .vram-legend-item dt {
         display: flex;
         align-items: center;
-        gap: 6px;
-        font-size: 0.72rem;
+        gap: 5px;
+        font-size: 0.68rem;
         color: var(--ink-muted);
       }
       .vram-legend-item dd {
         font-family: var(--font-mono);
-        font-size: 0.88rem;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        margin-block-start: 2px;
-      }
-      .swatch {
-        inline-size: 8px;
-        block-size: 8px;
-        border-radius: 2px;
-        flex: none;
-      }
-
-      .lock-summary {
-        font-size: 0.76rem;
-        color: var(--ink-secondary);
-        padding: var(--sp-2) var(--sp-3);
-        border-radius: var(--r-md);
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-      }
-
-      /* Tactile Studio Tuning Matrix (Segmented Pills instead of plain selects) */
-      .section-head {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: var(--sp-4);
-        flex-wrap: wrap;
-        margin-block-end: var(--sp-4);
-      }
-      .section-title {
-        font-size: 1.05rem;
-        font-weight: 600;
-      }
-      .section-desc {
-        font-size: 0.82rem;
-        color: var(--ink-secondary);
-        margin-block-start: 0.15rem;
-      }
-
-      .mode-switch-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: var(--sp-3);
-        margin-block-end: var(--sp-5);
-      }
-
-      .mode-tile {
-        display: grid;
-        gap: var(--sp-2);
-        text-align: start;
-        padding: var(--sp-4);
-        border-radius: var(--r-lg);
-        border: 1px solid var(--border-subtle);
-        background-color: var(--bg-card);
-        cursor: pointer;
-        transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 160ms var(--ease-out);
-      }
-      .mode-tile:hover {
-        border-color: var(--border-strong);
-      }
-      .mode-tile:active {
-        transform: scale(0.992);
-      }
-      .mode-tile[aria-pressed="true"] {
-        border-color: var(--accent);
-        background-color: color-mix(in oklab, var(--accent) 8%, var(--bg-card));
-      }
-      .mode-tile-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--sp-2);
-      }
-      .mode-tile-name {
-        font-size: 0.95rem;
-        font-weight: 700;
-      }
-      .mode-tile-speed {
-        font-family: var(--font-mono);
         font-size: 0.84rem;
         font-weight: 700;
-        color: var(--accent);
         font-variant-numeric: tabular-nums;
       }
-      .mode-tile-desc {
-        font-size: 0.8rem;
+      .swatch { inline-size: 7px; block-size: 7px; border-radius: 2px; flex: none; }
+
+      .lock-summary {
+        font-size: 0.72rem;
         color: var(--ink-secondary);
-      }
-      .mode-tile-meta {
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        color: var(--ink-muted);
-      }
-
-      /* Parameter Matrix Rows */
-      .matrix-grid {
-        display: grid;
-        gap: var(--sp-5);
-      }
-
-      .param-group {
-        display: grid;
-        gap: var(--sp-2);
-      }
-
-      .param-label-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: var(--sp-3);
-        flex-wrap: wrap;
-      }
-
-      .param-label {
-        font-size: 0.82rem;
-        font-weight: 600;
-        color: var(--ink-primary);
-      }
-
-      .param-hint {
-        font-size: 0.75rem;
-        color: var(--ink-muted);
-      }
-
-      .pill-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--sp-2);
-      }
-
-      .opt-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-block-size: 36px;
-        padding: 0.35rem 0.85rem;
+        padding: 0.45rem 0.6rem;
         border-radius: var(--r-md);
-        border: 1px solid var(--border-default);
         background-color: var(--bg-card);
-        color: var(--ink-primary);
-        font-family: var(--font-mono);
-        font-size: 0.8rem;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background-color 180ms var(--ease-out),
-          border-color 180ms var(--ease-out),
-          transform 150ms var(--ease-out);
-      }
-
-      .opt-pill .sub {
-        font-family: var(--font-sans);
-        font-size: 0.72rem;
-        font-weight: 500;
-        color: var(--ink-muted);
-      }
-
-      .opt-pill:hover:not(:disabled) {
-        background-color: var(--bg-hover);
-        border-color: var(--border-strong);
-      }
-      .opt-pill:active:not(:disabled) {
-        transform: scale(0.97);
-      }
-      .opt-pill[aria-pressed="true"] {
-        border-color: var(--accent);
-        background-color: color-mix(in oklab, var(--accent) 16%, var(--bg-card));
-        color: var(--ink-primary);
-      }
-      .opt-pill[aria-pressed="true"] .sub {
-        color: var(--accent);
-      }
-
-      /* Visibly Locked Hardware Option (Diagonal Hatch Pattern per Modern Web Guidance) */
-      .opt-pill:disabled {
-        background-image: var(--hatch-bg);
-        background-color: var(--bg-canvas);
-        border-color: var(--border-subtle);
-        color: var(--ink-muted);
-        opacity: 0.58;
-        cursor: not-allowed;
-      }
-
-      .opt-pill svg {
-        inline-size: 13px;
-        block-size: 13px;
-        flex: none;
-      }
-
-      .param-two-col {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: var(--sp-5);
-        align-items: start;
-      }
-
-      .port-inline {
-        display: flex;
-        align-items: center;
-        gap: var(--sp-3);
-        flex-wrap: wrap;
-      }
-
-      .control {
-        min-block-size: 36px;
-        padding: var(--sp-2) var(--sp-3);
-        border-radius: var(--r-md);
-        border: 1px solid var(--border-default);
-        background-color: var(--bg-input);
-        color: var(--ink-primary);
-        font-size: 0.85rem;
-        transition: border-color 180ms var(--ease-out);
-      }
-      .control:hover:not(:disabled) { border-color: var(--border-strong); }
-      .control:disabled { opacity: 0.45; cursor: not-allowed; }
-      .control:not([type="range"]):user-invalid { border-color: var(--danger); }
-      .control-full { inline-size: 100%; }
-      .control-mono { font-family: var(--font-mono); font-size: 0.8rem; }
-
-      textarea.control {
-        inline-size: 100%;
-        min-block-size: 120px;
-        max-block-size: 320px;
-        resize: vertical;
-        field-sizing: content;
+        border: 1px solid var(--border-subtle);
       }
 
       /* Benchmark Bars */
       .bench-list {
         display: grid;
-        gap: var(--sp-3);
+        gap: 0.55rem;
       }
       .bench-item {
         display: grid;
-        grid-template-columns: minmax(190px, 280px) 1fr 112px;
+        grid-template-columns: minmax(0, 1fr) 86px;
+        gap: 0.25rem 0.5rem;
         align-items: center;
-        gap: var(--sp-3);
-        font-size: 0.84rem;
-      }
-      @media (max-width: 680px) {
-        .bench-item { grid-template-columns: 1fr 96px; }
-        .bench-track { grid-column: 1 / -1; }
+        font-size: 0.76rem;
       }
       .bench-track {
-        block-size: 8px;
+        grid-column: 1 / -1;
+        block-size: 6px;
         border-radius: var(--r-full);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
         overflow: clip;
       }
-      .bench-fill {
-        block-size: 100%;
-        border-radius: var(--r-full);
-        background-color: var(--success);
-      }
+      .bench-fill { block-size: 100%; border-radius: var(--r-full); background-color: var(--success); }
       .bench-fill.accent { background-color: var(--accent); }
       .bench-fill.violet { background-color: var(--violet); }
       .bench-fill.muted { background-color: var(--border-strong); }
       .bench-num {
         text-align: end;
         font-family: var(--font-mono);
-        font-size: 0.8rem;
+        font-size: 0.74rem;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
       }
 
-      /* Split Playground Workbench */
-      .playground-split {
-        display: grid;
-        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
-        gap: var(--sp-5);
-        align-items: start;
-      }
-      @media (max-width: 1040px) {
-        .playground-split { grid-template-columns: 1fr; }
-      }
-
-      .telemetry-strip {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--sp-2);
-        margin-block-end: var(--sp-4);
-      }
-      @media (max-width: 600px) {
-        .telemetry-strip { grid-template-columns: repeat(2, 1fr); }
-      }
-
-      .tele-cell {
-        padding: var(--sp-3);
-        border-radius: var(--r-lg);
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-      }
-      .tele-k {
-        font-size: 0.72rem;
-        color: var(--ink-muted);
-      }
-      .tele-v {
-        font-family: var(--font-mono);
-        font-size: 1.05rem;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        margin-block-start: 2px;
-      }
-
-      .stream-stage {
-        min-block-size: 300px;
-        max-block-size: 540px;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-gutter: stable;
-        padding: var(--sp-4);
-        border-radius: var(--r-lg);
-        background-color: var(--bg-code);
-        border: 1px solid var(--border-subtle);
-        display: grid;
-        gap: var(--sp-3);
-        align-content: start;
-      }
-
-      .think-box {
-        padding: var(--sp-3);
+      /* Forms */
+      .control {
+        min-block-size: 32px;
+        padding: 0.25rem 0.6rem;
         border-radius: var(--r-md);
-        border: 1px solid color-mix(in oklab, var(--violet) 34%, transparent);
-        background-color: color-mix(in oklab, var(--violet) 8%, var(--bg-surface));
-      }
-      .think-box summary {
-        cursor: pointer;
-        font-size: 0.78rem;
-        font-weight: 600;
-        color: var(--violet);
-      }
-      .think-content {
-        margin-block-start: var(--sp-2);
-        font-family: var(--font-mono);
-        font-size: 0.78rem;
-        line-height: 1.6;
-        color: var(--ink-secondary);
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-
-      .answer-content {
-        font-size: 0.92rem;
-        line-height: 1.7;
+        border: 1px solid var(--border-default);
+        background-color: var(--bg-input);
         color: var(--ink-primary);
-        white-space: pre-wrap;
-        word-break: break-word;
-        max-inline-size: 68ch;
+        font-size: 0.78rem;
       }
+      .control:hover:not(:disabled) { border-color: var(--border-strong); }
+      .control:disabled { opacity: 0.45; cursor: not-allowed; }
+      .control-full { inline-size: 100%; }
+      .control-mono { font-family: var(--font-mono); font-size: 0.75rem; }
 
-      /* Gateway Split Layout */
-      .gw-top-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        gap: var(--sp-5);
-      }
-      @media (max-width: 1040px) {
-        .gw-top-grid { grid-template-columns: 1fr; }
+      textarea.control {
+        inline-size: 100%;
+        min-block-size: 110px;
+        max-block-size: 240px;
+        resize: vertical;
+        field-sizing: content;
       }
 
       .form-2col {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-        gap: var(--sp-3);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
       }
-
       .field {
         display: grid;
-        gap: 0.35rem;
+        gap: 0.25rem;
+        min-inline-size: 0;
       }
       .field label {
-        font-size: 0.76rem;
+        font-size: 0.72rem;
         font-weight: 600;
         color: var(--ink-secondary);
       }
@@ -1263,56 +1001,81 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--sp-3);
-        padding: var(--sp-3);
+        gap: 0.6rem;
+        padding: 0.45rem 0.65rem;
         border-radius: var(--r-md);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
         cursor: pointer;
       }
-      .switch-row:has(input:checked) {
-        border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+      .switch-row:has(input:checked) { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+      .switch-title { display: block; font-size: 0.78rem; font-weight: 600; }
+      .switch-sub { display: block; font-size: 0.68rem; color: var(--ink-muted); }
+      .switch-input { inline-size: 16px; block-size: 16px; flex: none; cursor: pointer; }
+
+      /* Stream Stage */
+      .stream-stage {
+        flex: 1 1 auto;
+        min-block-size: 220px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+        padding: 0.85rem 1rem;
+        border-radius: var(--r-lg);
+        background-color: var(--bg-code);
+        border: 1px solid var(--border-subtle);
+        display: grid;
+        gap: 0.7rem;
+        align-content: start;
       }
-      .switch-title {
-        display: block;
-        font-size: 0.84rem;
-        font-weight: 600;
+      .think-box {
+        padding: 0.6rem 0.75rem;
+        border-radius: var(--r-md);
+        border: 1px solid color-mix(in oklab, var(--violet) 35%, transparent);
+        background-color: color-mix(in oklab, var(--violet) 8%, var(--bg-surface));
       }
-      .switch-sub {
-        display: block;
+      .think-box summary { cursor: pointer; font-size: 0.74rem; font-weight: 600; color: var(--violet); }
+      .think-content {
+        margin-block-start: 0.4rem;
+        font-family: var(--font-mono);
         font-size: 0.74rem;
-        color: var(--ink-muted);
+        line-height: 1.55;
+        color: var(--ink-secondary);
+        white-space: pre-wrap;
+        word-break: break-word;
       }
-      .switch-input {
-        inline-size: 18px;
-        block-size: 18px;
-        flex: none;
-        cursor: pointer;
+      .answer-content {
+        font-size: 0.88rem;
+        line-height: 1.68;
+        color: var(--ink-primary);
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-inline-size: 68ch;
       }
 
-      .ep-grid {
+      /* Endpoint Grid & Table */
+      .ep-grid-2 {
         display: grid;
-        gap: var(--sp-2);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
       }
+      @media (max-width: 640px) { .ep-grid-2 { grid-template-columns: 1fr; } }
+
       .ep-card {
         display: grid;
-        grid-template-columns: 1fr auto;
-        gap: var(--sp-2);
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.45rem;
         align-items: center;
-        padding: var(--sp-3);
+        padding: 0.45rem 0.6rem;
         border-radius: var(--r-md);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
+        min-inline-size: 0;
       }
-      .ep-name {
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: var(--ink-muted);
-        margin-block-end: 2px;
-      }
+      .ep-name { font-size: 0.67rem; font-weight: 600; color: var(--ink-muted); }
       .ep-val {
         font-family: var(--font-mono);
-        font-size: 0.78rem;
+        font-size: 0.73rem;
         color: var(--ink-primary);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1321,63 +1084,57 @@
 
       .apikey-row {
         display: flex;
-        gap: var(--sp-2);
-        flex-wrap: wrap;
+        gap: 0.35rem;
         align-items: center;
       }
-      .apikey-row .control {
-        flex: 1 1 200px;
-      }
+      .apikey-row .control { flex: 1 1 auto; min-inline-size: 0; }
 
       .lan-box {
         display: none;
-        padding: var(--sp-3);
+        padding: 0.45rem 0.65rem;
         border-radius: var(--r-md);
         border: 1px solid color-mix(in oklab, var(--success) 40%, transparent);
         background-color: color-mix(in oklab, var(--success) 9%, var(--bg-card));
-        font-size: 0.76rem;
+        font-size: 0.72rem;
       }
       .lan-list {
-        margin-block-start: var(--sp-1);
+        margin-block-start: 3px;
         font-family: var(--font-mono);
         display: grid;
-        gap: 4px;
+        gap: 2px;
       }
 
-      /* Container-Query Responsive Table */
       .table-wrapper {
+        flex: 1 1 auto;
+        min-block-size: 160px;
         container: req-table / inline-size;
         overflow: auto;
-        max-block-size: 320px;
         overscroll-behavior: contain;
         scrollbar-gutter: stable;
-        border-radius: var(--r-lg);
+        border-radius: var(--r-md);
         border: 1px solid var(--border-subtle);
         background-color: var(--bg-card);
       }
-
       .req-table {
         inline-size: 100%;
         border-collapse: collapse;
-        font-size: 0.78rem;
+        font-size: 0.73rem;
         font-variant-numeric: tabular-nums;
       }
-
       .req-table th {
         position: sticky;
         inset-block-start: 0;
         z-index: 1;
         text-align: start;
-        padding: var(--sp-2) var(--sp-3);
+        padding: 0.4rem 0.55rem;
         background-color: var(--bg-surface);
         color: var(--ink-secondary);
         font-weight: 600;
         border-block-end: 1px solid var(--border-default);
         white-space: nowrap;
       }
-
       .req-table td {
-        padding: var(--sp-2) var(--sp-3);
+        padding: 0.38rem 0.55rem;
         border-block-end: 1px solid var(--border-subtle);
         white-space: nowrap;
       }
@@ -1385,203 +1142,165 @@
 
       .proto-badge {
         display: inline-block;
-        padding: 0.1rem 0.5rem;
+        padding: 0.08rem 0.42rem;
         border-radius: var(--r-full);
-        font-size: 0.72rem;
+        font-size: 0.68rem;
         font-weight: 600;
         border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
         background-color: color-mix(in oklab, var(--accent) 12%, transparent);
         color: var(--accent);
       }
-      .proto-badge.ollama {
-        border-color: color-mix(in oklab, var(--success) 45%, transparent);
-        background-color: color-mix(in oklab, var(--success) 12%, transparent);
-        color: var(--success);
-      }
-      .proto-badge.anthropic {
-        border-color: color-mix(in oklab, var(--violet) 45%, transparent);
-        background-color: color-mix(in oklab, var(--violet) 12%, transparent);
-        color: var(--violet);
-      }
-      .proto-badge.system {
-        border-color: color-mix(in oklab, var(--warning) 45%, transparent);
-        background-color: color-mix(in oklab, var(--warning) 12%, transparent);
-        color: var(--warning);
-      }
+      .proto-badge.ollama { border-color: color-mix(in oklab, var(--success) 45%, transparent); background-color: color-mix(in oklab, var(--success) 12%, transparent); color: var(--success); }
+      .proto-badge.anthropic { border-color: color-mix(in oklab, var(--violet) 45%, transparent); background-color: color-mix(in oklab, var(--violet) 12%, transparent); color: var(--violet); }
+      .proto-badge.system { border-color: color-mix(in oklab, var(--warning) 45%, transparent); background-color: color-mix(in oklab, var(--warning) 12%, transparent); color: var(--warning); }
 
-      @container req-table (inline-size < 640px) {
+      @container req-table (inline-size < 520px) {
         .req-table thead { display: none; }
-        .req-table tbody tr {
-          display: grid;
-          gap: 4px;
-          padding: var(--sp-3);
-          border-block-end: 1px solid var(--border-default);
-        }
-        .req-table td {
-          display: flex;
-          justify-content: space-between;
-          gap: var(--sp-2);
-          padding: 0;
-          border: 0;
-          white-space: normal;
-        }
-        .req-table td[data-label]::before {
-          content: attr(data-label);
-          color: var(--ink-muted);
-          font-weight: 600;
-        }
+        .req-table tbody tr { display: grid; gap: 3px; padding: 0.55rem; border-block-end: 1px solid var(--border-default); }
+        .req-table td { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0; border: 0; white-space: normal; }
+        .req-table td[data-label]::before { content: attr(data-label); color: var(--ink-muted); font-weight: 600; }
       }
 
-      /* Terminal Log Viewer */
+      /* Terminal Log Pane (Zero Horizontal Overflow!) */
       .terminal-shell {
+        flex: 1 1 auto;
+        min-block-size: 0;
+        min-inline-size: 0;
+        display: flex;
+        flex-direction: column;
         border-radius: var(--r-xl);
         border: 1px solid var(--border-default);
         background-color: var(--bg-code);
-        overflow: clip;
+        overflow: hidden;
       }
-
       .terminal-bar {
+        flex: none;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--sp-3);
+        gap: 0.5rem;
         flex-wrap: wrap;
-        padding: var(--sp-3) var(--sp-4);
+        padding: 0.55rem 0.85rem;
         background-color: var(--bg-surface);
         border-block-end: 1px solid var(--border-subtle);
       }
-
       .log-pre {
-        block-size: 480px;
+        flex: 1 1 auto;
+        min-block-size: 0;
+        min-inline-size: 0;
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
         scrollbar-gutter: stable;
-        padding: var(--sp-4);
+        padding: 0.8rem 1rem;
         font-family: var(--font-mono);
-        font-size: 0.78rem;
-        line-height: 1.65;
+        font-size: 0.74rem;
+        line-height: 1.6;
         color: var(--ink-secondary);
         white-space: pre-wrap;
+        overflow-wrap: anywhere;
         word-break: break-word;
       }
 
-      /* Guide Scenarios & Code Block */
+      /* Guide Cards & Code */
       .scenario-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: var(--sp-4);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
       }
+      @media (max-width: 640px) { .scenario-grid { grid-template-columns: 1fr; } }
       .scenario-card {
         display: flex;
         flex-direction: column;
-        gap: var(--sp-2);
-        padding: var(--sp-4);
-        border-radius: var(--r-lg);
+        gap: 0.3rem;
+        padding: 0.65rem 0.75rem;
+        border-radius: var(--r-md);
         background-color: var(--bg-card);
         border: 1px solid var(--border-subtle);
       }
-      .scenario-card h3 { font-size: 0.9rem; }
-      .scenario-card p { font-size: 0.82rem; color: var(--ink-secondary); }
-      .tag-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-block-start: auto;
-        padding-block-start: var(--sp-2);
-      }
+      .scenario-card h3 { font-size: 0.82rem; }
+      .scenario-card p { font-size: 0.74rem; color: var(--ink-secondary); }
+      .tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-block-start: auto; padding-block-start: 4px; }
       .tag {
         font-family: var(--font-mono);
-        font-size: 0.7rem;
-        padding: 0.12rem 0.45rem;
+        font-size: 0.66rem;
+        padding: 0.08rem 0.38rem;
         border-radius: var(--r-sm);
         background-color: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         color: var(--ink-secondary);
       }
 
-      .code-card {
-        border-radius: var(--r-lg);
-        border: 1px solid var(--border-subtle);
-        background-color: var(--bg-code);
-        overflow: clip;
-      }
-      .code-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--sp-2) var(--sp-4);
-        background-color: var(--bg-surface);
-        border-block-end: 1px solid var(--border-subtle);
-        font-size: 0.78rem;
-        font-weight: 600;
-      }
       .code-pre {
-        padding: var(--sp-4);
+        flex: 1 1 auto;
+        padding: 0.75rem 0.85rem;
+        border-radius: var(--r-md);
+        background-color: var(--bg-code);
+        border: 1px solid var(--border-subtle);
         font-family: var(--font-mono);
-        font-size: 0.78rem;
-        line-height: 1.6;
-        overflow-x: auto;
+        font-size: 0.74rem;
+        line-height: 1.55;
+        overflow: auto;
         color: var(--ink-primary);
       }
 
+      /* Warnings */
+      .banner-stack { flex: none; display: grid; gap: 0.4rem; }
+      .banner-stack:empty { display: none; }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.45rem 0.75rem;
+        border-radius: var(--r-md);
+        border: 1px solid color-mix(in oklab, var(--warning) 45%, transparent);
+        background-color: color-mix(in oklab, var(--warning) 10%, var(--bg-surface));
+        font-size: 0.76rem;
+      }
+      .banner svg { inline-size: 15px; block-size: 15px; flex: none; color: var(--warning); }
+
       /* Native Top-Layer Popover Toast */
       #toast[popover] {
-        inset: auto var(--sp-6) var(--sp-6) auto;
+        inset: auto 1.25rem 1.25rem auto;
         margin: 0;
-        padding: var(--sp-3) var(--sp-4);
-        max-inline-size: min(420px, calc(100dvw - 32px));
+        padding: 0.65rem 0.9rem;
+        max-inline-size: min(400px, calc(100dvw - 32px));
         border-radius: var(--r-lg);
         background-color: var(--bg-surface);
         border: 1px solid var(--border-strong);
         color: var(--ink-primary);
-        font-size: 0.84rem;
+        font-size: 0.8rem;
         box-shadow: var(--shadow-float);
         opacity: 0;
         transform: translateY(8px);
-        transition:
-          opacity 240ms var(--ease-out),
-          transform 240ms var(--ease-out),
-          display 240ms var(--ease-out),
-          overlay 240ms var(--ease-out);
+        transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), display 220ms var(--ease-out), overlay 220ms var(--ease-out);
         transition-behavior: allow-discrete;
       }
-
       #toast[popover]:where(:popover-open, .show) {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--sp-3);
+        gap: 0.75rem;
         opacity: 1;
         transform: translateY(0);
       }
-
       @starting-style {
-        #toast[popover]:popover-open {
-          opacity: 0;
-          transform: translateY(8px);
-        }
+        #toast[popover]:popover-open { opacity: 0; transform: translateY(8px); }
       }
-
       @supports not selector(:popover-open) {
         #toast[popover]:not(.show) { display: none; }
-        #toast[popover].show {
-          position: fixed;
-          inset-block-end: var(--sp-6);
-          inset-inline-end: var(--sp-6);
-          z-index: 900;
-        }
+        #toast[popover].show { position: fixed; inset-block-end: 1.25rem; inset-inline-end: 1.25rem; z-index: 900; }
       }
-
       .toast-close {
         flex: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        inline-size: 28px;
-        block-size: 28px;
+        inline-size: 26px;
+        block-size: 26px;
         border-radius: var(--r-sm);
         border: 1px solid var(--border-default);
-        background-color: transparent;
+        background: transparent;
         color: var(--ink-secondary);
         cursor: pointer;
       }
@@ -1590,7 +1309,7 @@
       /* Native <dialog> Modal */
       dialog.modal-dialog {
         padding: 0;
-        max-inline-size: min(460px, calc(100dvw - 32px));
+        max-inline-size: min(440px, calc(100dvw - 32px));
         inline-size: 100%;
         border-radius: var(--r-xl);
         border: 1px solid var(--border-default);
@@ -1602,27 +1321,14 @@
         background-color: rgba(0, 0, 0, 0.65);
         backdrop-filter: blur(4px);
       }
-      .modal-body {
-        padding: var(--sp-6);
-        display: grid;
-        gap: var(--sp-4);
-      }
-      .modal-actions {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: var(--sp-2);
-      }
+      .modal-body { padding: 1.25rem; display: grid; gap: 0.9rem; }
+      .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.45rem; }
 
       @media (forced-colors: active) {
         .opt-pill[aria-pressed="true"],
         .mode-tile[aria-pressed="true"],
-        .nav-tab[aria-selected="true"] {
-          border: 2px solid Highlight;
-        }
-        .vram-seg-model, .vram-seg-kv, .bench-fill, .hud-bar-fill {
-          forced-color-adjust: none;
-        }
+        .nav-tab[aria-selected="true"] { border: 2px solid Highlight; }
+        .vram-seg-model, .vram-seg-kv, .bench-fill, .hud-bar-fill { forced-color-adjust: none; }
       }
     }
 
@@ -1638,12 +1344,11 @@
         border: 0 !important;
         white-space: nowrap !important;
       }
-      .flex-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-      .grid-gap-3 { display: grid; gap: var(--sp-3); }
-      .grid-gap-4 { display: grid; gap: var(--sp-4); }
+      .flex-row { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
       .text-success { color: var(--success); }
       .text-accent { color: var(--accent); }
       .text-violet { color: var(--violet); }
+      .text-warning { color: var(--warning); }
       .text-danger { color: var(--danger); }
       .text-muted { color: var(--ink-muted); }
     }
@@ -1652,31 +1357,33 @@
 <body>
   <a href="#main-stage" class="skip-link visually-hidden">跳至主工作區</a>
 
-  <!-- Mobile Header (only < 960px) -->
+  <!-- Mobile Top Header (< 980px only) -->
   <div class="mobile-bar">
     <div class="rail-brand">
-      <img src="/inkling.png" alt="Strata Studio" class="rail-logo" width="34" height="34" />
-      <div class="rail-title-wrap">
+      <img src="/inkling.png" alt="Strata Studio" class="rail-logo" width="32" height="32" />
+      <div>
         <div class="rail-title">Strata Studio</div>
         <div id="mobileVer" class="rail-ver">v0.2.24</div>
       </div>
     </div>
-    <button type="button" class="btn btn-sm" id="btnToggleRail" aria-expanded="true" onclick="toggleMobileRail()">工作列</button>
+    <button type="button" class="btn btn-xs" id="btnToggleRail" aria-expanded="true" onclick="toggleMobileRail()">工作列</button>
   </div>
 
   <div class="workstation">
-    <!-- LEFT STUDIO RAIL (Persistent Hardware Cockpit) -->
+    <!-- =========================================================
+         LEFT SINGLE-SCREEN STUDIO SIDEBAR (Fits 100% in <=700px)
+         ========================================================= -->
     <aside id="studioRail" class="studio-rail" aria-label="引擎主控與導覽列">
       <div class="rail-brand">
-        <img src="/inkling.png" alt="Strata Inkling 2 Mini" class="rail-logo" width="38" height="38" />
-        <div class="rail-title-wrap">
+        <img src="/inkling.png" alt="Strata Inkling 2 Mini" class="rail-logo" width="32" height="32" />
+        <div style="min-inline-size:0;">
           <div class="rail-title">Strata Studio</div>
           <div id="badgeVer" class="rail-ver">v0.2.24 · SQ-10</div>
         </div>
       </div>
 
-      <!-- Master Engine Power Card -->
-      <section class="power-card" aria-label="引擎電源與快速啟動">
+      <!-- Compact Engine Power Control -->
+      <section class="power-card" aria-label="引擎電源控制">
         <div class="power-head">
           <div id="statusPill" class="live-badge stopped">
             <span class="dot" aria-hidden="true"></span>
@@ -1684,11 +1391,7 @@
           </div>
           <span id="metaPid" class="mono-pill">IDLE</span>
         </div>
-
-        <div id="railSubState" style="font-size:0.75rem; color:var(--ink-muted); font-variant-numeric:tabular-nums;">
-          待命中 · 尚未載入模型
-        </div>
-
+        <div id="railSubState" class="rail-substate">待命中 · 尚未載入模型</div>
         <div class="power-actions">
           <button id="btnStart" type="button" class="btn btn-primary" onclick="startModel()">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
@@ -1705,7 +1408,7 @@
         </div>
       </section>
 
-      <!-- Vertical Studio Navigation -->
+      <!-- Compact Vertical Nav -->
       <nav aria-label="主要工作區">
         <div class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="工作室分頁" id="mainTablist">
           <button type="button" role="tab" id="tab-btn-control" class="nav-tab" data-tab="control" aria-selected="true" tabindex="0">
@@ -1737,30 +1440,24 @@
         </div>
       </nav>
 
-      <!-- Bottom Hardware Telemetry HUD -->
+      <!-- Compact Single-Screen Bottom HUD -->
       <div class="rail-hud">
-        <div class="hud-meter">
-          <div class="hud-row">
-            <span>處理器負載</span>
-            <span id="hudCpuVal">0%</span>
+        <div class="hud-pair">
+          <div class="hud-mini">
+            <div class="hud-row"><span>CPU</span><strong id="hudCpuVal">0%</strong></div>
+            <div class="hud-bar"><div id="hudCpuBar" class="hud-bar-fill"></div></div>
           </div>
-          <div class="hud-bar"><div id="hudCpuBar" class="hud-bar-fill"></div></div>
+          <div class="hud-mini">
+            <div class="hud-row"><span>RAM</span><strong id="hudRamVal">—</strong></div>
+            <div class="hud-bar"><div id="hudRamBar" class="hud-bar-fill"></div></div>
+          </div>
         </div>
 
-        <div class="hud-meter">
-          <div class="hud-row">
-            <span>系統記憶體</span>
-            <span id="hudRamVal">—</span>
-          </div>
-          <div class="hud-bar"><div id="hudRamBar" class="hud-bar-fill"></div></div>
-        </div>
-
-        <div class="hud-row">
-          <span id="hudDisk">磁碟剩餘 —</span>
+        <div class="hud-row" style="padding-inline:2px;">
+          <span id="hudDisk">磁碟 —</span>
           <span id="hudEndpoint" style="font-family:var(--font-mono);">:8081</span>
         </div>
 
-        <!-- Three-State Theme Switcher (System / Light / Dark per Modern Web Guidance) -->
         <div class="theme-switch" role="group" aria-label="介面色彩主題">
           <button type="button" class="theme-opt" data-theme="system" aria-pressed="true" onclick="setThemeMode('system')">系統</button>
           <button type="button" class="theme-opt" data-theme="light" aria-pressed="false" onclick="setThemeMode('light')">淺色</button>
@@ -1768,58 +1465,139 @@
         </div>
 
         <div class="rail-foot-links">
-          <button type="button" class="btn btn-sm btn-ghost" onclick="openFolder('root')">目錄</button>
-          <button type="button" class="btn btn-sm btn-ghost" onclick="openFolder('logs')">日誌</button>
-          <button type="button" class="btn btn-sm btn-ghost" onclick="openShutdownDialog()">關閉</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="openFolder('root')">目錄</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="openFolder('logs')">日誌</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="openShutdownDialog()">關閉</button>
         </div>
       </div>
     </aside>
 
-    <!-- RIGHT MAIN WORKBENCH STAGE -->
+    <!-- =========================================================
+         RIGHT MAIN STAGE (Per-Page KPI Ribbon + Control/Observe Split)
+         ========================================================= -->
     <main id="main-stage" class="stage" tabindex="-1">
       <div class="stage-inner">
         <div id="warningStack" class="banner-stack" role="region" aria-label="系統衝突警示"></div>
 
-        <!-- =========================================================
-             WORKBENCH 1: ENGINE & SILICON ENVELOPE STUDIO
-             ========================================================= -->
+        <!-- =======================================================
+             PAGE 1: 引擎與顯存調校
+             Top = 4 Engine KPIs | Left = 操控區 | Right = 觀測區
+             ======================================================= -->
         <section id="tab-control" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-control">
-          <div class="panel-stack">
-            <!-- Asymmetric Editorial Hero + Live Memory Budget Visualizer -->
-            <div class="hero-bento">
-              <div class="surface-card">
-                <div class="eyebrow">
-                  <span id="heroArchBadge">DETECTING HARDWARE</span>
-                  <span>·</span>
-                  <span id="heroEngineBadge">STRATA 0.1.72</span>
-                </div>
-                <h1 id="heroTitle" class="hero-title">Inkling 2 Mini 本機推論工作站</h1>
-                <p id="heroSubtitle" class="hero-sub">正在偵測本機 GPU 架構、記憶體邊界與最佳推論參數...</p>
+          <header class="page-top">
+            <div class="page-title-bar">
+              <div>
+                <h1 id="heroTitle" class="page-h1">引擎與顯存調校</h1>
+                <p id="heroSubtitle" class="page-subtitle">偵測本機 GPU 與記憶體邊界中...</p>
+              </div>
+              <div class="flex-row">
+                <span id="heroArchBadge" class="mono-pill">DETECTING</span>
+                <button id="btnQuickBench" type="button" class="btn btn-xs" onclick="jumpToQuickTest()" disabled>立即測速</button>
+              </div>
+            </div>
 
-                <div class="hero-metrics">
-                  <div>
-                    <div id="metricSpeed" class="stat-big accent">37–38 t/s</div>
-                    <div id="metricSpeedSub" class="stat-label">32K 實測出字速度</div>
+            <!-- Page 1 KPI Focus Ribbon -->
+            <div class="kpi-ribbon" aria-label="引擎核心效能指標">
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>實測解碼速度</span><span id="kpiVerTag">0.1.72</span></div>
+                <div id="metricSpeed" class="kpi-v text-success">37–38 t/s</div>
+                <div id="metricSpeedSub" class="kpi-sub">32K 日常基準</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>長文 / Prefill</span></div>
+                <div id="metricLong" class="kpi-v text-accent">32.0 t/s</div>
+                <div id="metricLongSub" class="kpi-sub">64K 滿速運行</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>預估總佔用</span><span id="kpiCapShort">—</span></div>
+                <div id="kpiAllocVal" class="kpi-v">—</div>
+                <div id="kpiFreeSub" class="kpi-sub">計算安全餘裕中...</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>本機上下文上限</span></div>
+                <div id="kpiMaxCtxVal" class="kpi-v text-violet">—</div>
+                <div id="kpiLockSub" class="kpi-sub">自動偵測硬體鎖定</div>
+              </div>
+            </div>
+          </header>
+
+          <!-- Clean Separation: LEFT = 操控區, RIGHT = 觀測區 -->
+          <div class="workspace-split split-control-observe">
+            <!-- LEFT: CONTROLS -->
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag ctrl">操控</span>
+                    <h2 class="zone-title">推論模式與硬體參數配置</h2>
                   </div>
-                  <div>
-                    <div id="metricLong" class="stat-big">32.0 t/s</div>
-                    <div id="metricLongSub" class="stat-label">64K 長文實測速度</div>
+                  <span class="param-hint">停止模型後可切換，下次啟動生效</span>
+                </div>
+
+                <div class="mode-pair">
+                  <button id="cardFast" type="button" class="mode-tile" aria-pressed="true" onclick="selectMode('fast')">
+                    <div class="mode-tile-top">
+                      <span class="mode-tile-name">極速全能模式</span>
+                      <span id="fastSpeedBadge" class="mode-tile-speed">37–38 t/s</span>
+                    </div>
+                    <div id="fastDesc" class="mode-tile-desc">日常繁中、長文、多輪 Agent 預設首選（溫度 1.0）。</div>
+                  </button>
+                  <button id="cardDspark" type="button" class="mode-tile" aria-pressed="false" onclick="selectMode('dspark')">
+                    <div class="mode-tile-top">
+                      <span class="mode-tile-name">低溫爆發 DSpark</span>
+                      <span id="dsparkSpeedBadge" class="mode-tile-speed">31.6–45.9 t/s</span>
+                    </div>
+                    <div id="dsparkDesc" class="mode-tile-desc">英文寫碼、JSON、數學專用，內建自適應保護（溫度 0.2）。</div>
+                  </button>
+                </div>
+
+                <div class="param-group">
+                  <div class="param-label-row">
+                    <span class="param-label">模型量化包（Model Pack）</span>
+                    <span id="packHint" class="param-hint">超出本機記憶體的量化包已鎖定</span>
                   </div>
-                  <div>
-                    <div id="metricBoot" class="stat-big">8.6 s</div>
-                    <div id="metricBootSub" class="stat-label">模型冷啟動時間</div>
+                  <div id="packPills" class="pill-strip" role="group" aria-label="模型量化包"></div>
+                </div>
+
+                <div class="param-group">
+                  <div class="param-label-row">
+                    <span class="param-label">最大上下文長度（Context）</span>
+                    <span id="ctxHint" class="param-hint">點選即時重算右側記憶體配額</span>
                   </div>
+                  <div id="ctxPills" class="pill-strip" role="group" aria-label="最大上下文長度"></div>
+                </div>
+
+                <div class="param-inline-row">
+                  <div class="param-group">
+                    <span class="param-label">KV 快取格式</span>
+                    <div id="kvPills" class="pill-strip" role="group" aria-label="KV 快取格式"></div>
+                  </div>
+                  <div class="param-group">
+                    <span class="param-label">Prefill 分塊（Chunk）</span>
+                    <div id="chunkPills" class="pill-strip" role="group" aria-label="Prefill 分塊大小"></div>
+                  </div>
+                </div>
+
+                <div class="flex-row" style="margin-block-start:auto; padding-block-start:0.35rem; border-block-start:1px solid var(--border-subtle);">
+                  <label for="inpPort" class="param-label">引擎埠號</label>
+                  <input id="inpPort" class="control control-mono" style="inline-size:96px;" type="number" min="1024" max="65535" value="8081" />
+                  <span id="fastMeta" class="param-hint" style="font-family:var(--font-mono); margin-inline-start:auto;">--kv fp8 --draft off</span>
                 </div>
               </div>
+            </div>
 
-              <!-- Live Interactive Memory / VRAM Envelope Visualizer -->
-              <div class="surface-card envelope-card" aria-label="記憶體與顯存即時配額模擬">
-                <div class="envelope-head">
-                  <h2 class="envelope-title">即時記憶體配額模擬</h2>
-                  <span id="envCapLabel" class="envelope-cap">上限偵測中</span>
+            <!-- RIGHT: OBSERVE -->
+            <div class="zone-pane">
+              <div class="zone-card">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">觀測</span>
+                    <h2 class="zone-title">記憶體配額與硬體鎖定狀態</h2>
+                  </div>
+                  <span id="envCapLabel" class="mono-pill">上限偵測中</span>
                 </div>
 
-                <div class="vram-track" role="img" aria-label="模型權重與 KV 快取記憶體佔比長條圖" id="vramTrack">
+                <div class="vram-track" role="img" aria-label="模型權重與 KV 快取記憶體佔比長條圖">
                   <div id="segModel" class="vram-seg-model" style="inline-size: 62%;"></div>
                   <div id="segKv" class="vram-seg-kv" style="inline-size: 12%;"></div>
                   <div class="vram-seg-free"></div>
@@ -1827,7 +1605,7 @@
 
                 <dl class="vram-legend">
                   <div class="vram-legend-item">
-                    <dt><span class="swatch" style="background:var(--accent);"></span>權重與核心</dt>
+                    <dt><span class="swatch" style="background:var(--accent);"></span>權重核心</dt>
                     <dd id="envModelGb">—</dd>
                   </div>
                   <div class="vram-legend-item">
@@ -1840,125 +1618,80 @@
                   </div>
                 </dl>
 
-                <div id="machineLockBanner" class="lock-summary">
-                  正在依本機硬體鎖定不相容參數...
-                </div>
-              </div>
-            </div>
-
-            <!-- Tactile Hardware Parameter Studio -->
-            <div class="surface-card">
-              <div class="section-head">
-                <div>
-                  <h2 class="section-title">硬體參數矩陣</h2>
-                  <p class="section-desc">點選下方規格按鈕即可即時模擬記憶體佔用；超出本機硬體能力或不支援的選項已自動以斜紋鎖定（停止模型後套用）。</p>
-                </div>
-                <button id="btnQuickBench" type="button" class="btn btn-sm" onclick="jumpToQuickTest()" disabled>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                  立即跑一次測速
-                </button>
+                <div id="machineLockBanner" class="lock-summary">正在套用本機硬體規則...</div>
               </div>
 
-              <!-- Mode Switch Tiles -->
-              <div class="mode-switch-grid">
-                <button id="cardFast" type="button" class="mode-tile" aria-pressed="true" onclick="selectMode('fast')">
-                  <div class="mode-tile-top">
-                    <span class="mode-tile-name">極速全能模式（純解碼）</span>
-                    <span id="fastSpeedBadge" class="mode-tile-speed">37–38 tok/s</span>
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">觀測</span>
+                    <h2 id="benchPanelTitle" class="zone-title">本機調校實測對照</h2>
                   </div>
-                  <p id="fastDesc" class="mode-tile-desc">日常繁中對話、長文摘要、多輪 Agent 與一般溫度 1.0 最快最穩的預設模式。</p>
-                  <div id="fastMeta" class="mode-tile-meta">--draft off · 預設溫度 1.0</div>
-                </button>
-
-                <button id="cardDspark" type="button" class="mode-tile" aria-pressed="false" onclick="selectMode('dspark')">
-                  <div class="mode-tile-top">
-                    <span class="mode-tile-name">低溫爆發模式（DSpark + adapt）</span>
-                    <span id="dsparkSpeedBadge" class="mode-tile-speed">31.6–45.9 tok/s</span>
-                  </div>
-                  <p id="dsparkDesc" class="mode-tile-desc">專攻低溫英文寫碼、JSON 結構化與數學推導，內建自適應保護自動閃避繁中掉速。</p>
-                  <div id="dsparkMeta" class="mode-tile-meta">--draft dspark --draft-adapt · 預設溫度 0.2</div>
-                </button>
+                  <span id="metricBoot" class="mono-pill">冷啟動 8.6s</span>
+                </div>
+                <div id="benchRows" class="bench-list"></div>
               </div>
-
-              <div class="matrix-grid">
-                <!-- Pack Pill Selector -->
-                <div class="param-group">
-                  <div class="param-label-row">
-                    <span class="param-label">模型量化包（Model Pack）</span>
-                    <span id="packHint" class="param-hint">停止模型後可切換已安裝且符合硬體上限的量化包</span>
-                  </div>
-                  <div id="packPills" class="pill-strip" role="group" aria-label="模型量化包"></div>
-                </div>
-
-                <!-- Context Ladder Pill Selector -->
-                <div class="param-group">
-                  <div class="param-label-row">
-                    <span class="param-label">最大上下文視窗（Context Length）</span>
-                    <span id="ctxHint" class="param-hint">已依本機記憶體上限動態解鎖可用長度</span>
-                  </div>
-                  <div id="ctxPills" class="pill-strip" role="group" aria-label="最大上下文視窗"></div>
-                </div>
-
-                <!-- KV & Chunk & Port -->
-                <div class="param-two-col">
-                  <div class="param-group">
-                    <div class="param-label-row">
-                      <span class="param-label">KV 快取格式</span>
-                      <span id="kvHint" class="param-hint">依後端自動鎖定不支援格式</span>
-                    </div>
-                    <div id="kvPills" class="pill-strip" role="group" aria-label="KV 快取格式"></div>
-                  </div>
-
-                  <div class="param-group">
-                    <div class="param-label-row">
-                      <span class="param-label">Prefill 分塊大小（Chunk）</span>
-                      <span id="chunkHint" class="param-hint">12 GB 獨顯自動鎖定 1024</span>
-                    </div>
-                    <div id="chunkPills" class="pill-strip" role="group" aria-label="Prefill 分塊大小"></div>
-                  </div>
-                </div>
-
-                <div class="param-group">
-                  <div class="port-inline">
-                    <label for="inpPort" class="param-label">本機引擎連接埠（Port）</label>
-                    <input id="inpPort" class="control control-mono" style="inline-size:120px;" type="number" min="1024" max="65535" value="8081" />
-                    <span class="param-hint">與開放 Agent 閘道（11435）獨立運作</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Benchmark Comparison -->
-            <div class="surface-card">
-              <div class="section-head">
-                <div>
-                  <h2 id="benchPanelTitle" class="section-title">本機調校實測對照（Strata 0.1.72）</h2>
-                  <p class="section-desc">同機實測對照未調校預設與歷輪優化成果。</p>
-                </div>
-              </div>
-              <div id="benchRows" class="bench-list"></div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             WORKBENCH 2: SPLIT STREAM PLAYGROUND & SPEEDOMETER
-             ========================================================= -->
+        <!-- =======================================================
+             PAGE 2: 對話與即時測速
+             Top = 4 Live Telemetry KPIs | Left = 操控區 | Right = 觀測區
+             ======================================================= -->
         <section id="tab-playground" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-playground" hidden>
-          <div class="panel-stack">
-            <div class="playground-split">
-              <!-- Composer Column -->
-              <div class="surface-card grid-gap-4">
-                <div>
-                  <h2 class="section-title">即時對話與測速工作台</h2>
-                  <p class="section-desc">直接對本機引擎送出串流請求，驗證回答品質、思考深度與實際吞吐速度。</p>
+          <header class="page-top">
+            <div class="page-title-bar">
+              <div>
+                <h1 class="page-h1">對話與即時測速</h1>
+                <p class="page-subtitle">左側調整提示詞與推論參數，右側即時監看思考過程與串流輸出。</p>
+              </div>
+              <div class="flex-row">
+                <button type="button" class="btn btn-xs btn-ghost" onclick="clearTestOutput()">清空結果</button>
+              </div>
+            </div>
+
+            <!-- Page 2 Live Speedometer KPI Ribbon -->
+            <div class="kpi-ribbon" aria-label="即時推論速度指標">
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>首字延遲（TTFT）</span></div>
+                <div id="stTtft" class="kpi-v">—</div>
+                <div class="kpi-sub">送出至第一個字</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>Prefill 讀取速度</span></div>
+                <div id="stPrefill" class="kpi-v text-accent">—</div>
+                <div class="kpi-sub">Prompt 吞吐率</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>Decode 出字速度</span></div>
+                <div id="stDecode" class="kpi-v text-success">—</div>
+                <div class="kpi-sub">實際生成速度</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>生成 Token / 草稿</span></div>
+                <div id="stTokens" class="kpi-v text-violet">—</div>
+                <div class="kpi-sub">輸出量與 DSpark 接受</div>
+              </div>
+            </div>
+          </header>
+
+          <div class="workspace-split split-playground">
+            <!-- LEFT: CONTROLS -->
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag ctrl">操控</span>
+                    <h2 class="zone-title">測試提示詞與取樣控制</h2>
+                  </div>
                 </div>
 
-                <div class="pill-strip" role="group" aria-label="快速情境範例">
-                  <button type="button" class="btn btn-sm" onclick="usePreset('zh')">繁體中文說明</button>
-                  <button type="button" class="btn btn-sm" onclick="usePreset('code')">Python 演算法</button>
-                  <button type="button" class="btn btn-sm" onclick="usePreset('math')">數學步驟推導</button>
-                  <button type="button" class="btn btn-sm" onclick="usePreset('summary')">技術架構對比</button>
+                <div class="pill-strip" role="group" aria-label="情境範本">
+                  <button type="button" class="btn btn-xs" onclick="usePreset('zh')">繁體中文說明</button>
+                  <button type="button" class="btn btn-xs" onclick="usePreset('code')">Python 演算法</button>
+                  <button type="button" class="btn btn-xs" onclick="usePreset('math')">數學步驟推導</button>
+                  <button type="button" class="btn btn-xs" onclick="usePreset('summary')">技術架構對比</button>
                 </div>
 
                 <div class="field">
@@ -1982,18 +1715,17 @@
                   <div class="field">
                     <label for="playTemp">溫度（Temperature）</label>
                     <select id="playTemp" class="control control-full">
-                      <option value="1.0" selected>1.0（日常對話預設）</option>
+                      <option value="1.0" selected>1.0（日常預設）</option>
                       <option value="0.7">0.7（平衡寫作）</option>
-                      <option value="0.2">0.2（精準程式 / DSpark）</option>
+                      <option value="0.2">0.2（程式 / DSpark）</option>
                       <option value="0.0">0.0（確定性 Greedy）</option>
                     </select>
                   </div>
-
                   <div class="field">
                     <label for="playMaxTok">最大輸出 Tokens</label>
                     <select id="playMaxTok" class="control control-full">
                       <option value="160">160（快速測速）</option>
-                      <option value="256">256（簡短回答）</option>
+                      <option value="256">256（短答）</option>
                       <option value="512" selected>512（標準測試）</option>
                       <option value="1024">1024（長篇輸出）</option>
                       <option value="2048">2048（深度思考）</option>
@@ -2001,58 +1733,94 @@
                   </div>
                 </div>
 
-                <div class="flex-row">
-                  <button id="btnSendTest" type="button" class="btn btn-primary" onclick="runLiveTest()">
+                <div class="flex-row" style="margin-block-start:auto;">
+                  <button id="btnSendTest" type="button" class="btn btn-primary" style="flex:1;" onclick="runLiveTest()">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
                     送出測試並計速
                   </button>
-                  <button type="button" class="btn btn-ghost" onclick="clearTestOutput()">清空輸出</button>
                 </div>
               </div>
+            </div>
 
-              <!-- Live Output & Speedometer Column -->
-              <div class="surface-card">
-                <div class="telemetry-strip">
-                  <div class="tele-cell"><div class="tele-k">首字延遲</div><div id="stTtft" class="tele-v">—</div></div>
-                  <div class="tele-cell"><div class="tele-k">Prefill 速度</div><div id="stPrefill" class="tele-v text-accent">—</div></div>
-                  <div class="tele-cell"><div class="tele-k">Decode 速度</div><div id="stDecode" class="tele-v text-success">—</div></div>
-                  <div class="tele-cell"><div class="tele-k">生成 / 草稿</div><div id="stTokens" class="tele-v">—</div></div>
+            <!-- RIGHT: OBSERVE -->
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">觀測</span>
+                    <h2 class="zone-title">即時串流輸出畫布</h2>
+                  </div>
+                  <span class="param-hint">思考過程自動收合分流</span>
                 </div>
-
                 <div id="streamStage" class="stream-stage" role="region" aria-label="模型即時串流輸出">
                   <details id="thinkWrap" class="think-box" open hidden>
                     <summary>思考過程（Reasoning Trace）</summary>
                     <div id="thinkOutput" class="think-content"></div>
                   </details>
-                  <div id="testOutput" class="answer-content text-muted">啟動模型後，按下左側「送出測試並計速」即可即時觀看串流生成與速度遙測。</div>
+                  <div id="testOutput" class="answer-content text-muted">啟動模型後，在左側送出問題即可即時觀看串流生成與上方四項遙測數據。</div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             WORKBENCH 3: OPEN AGENT GATEWAY COMMAND CENTER
-             ========================================================= -->
+        <!-- =======================================================
+             PAGE 3: 開放 Agent 閘道
+             Top = 4 Gateway KPIs | Left = 操控區 | Right = 觀測區
+             ======================================================= -->
         <section id="tab-gateway" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-gateway" hidden>
-          <div class="panel-stack">
-            <div class="gw-top-grid">
-              <!-- Gateway Config Card -->
-              <div class="surface-card grid-gap-4">
-                <div class="section-head" style="margin-block-end:0;">
-                  <div>
-                    <h2 class="section-title">開放 Agent API 閘道</h2>
-                    <p class="section-desc">單一埠口同時相容 OpenAI、Ollama、LM Studio 與 Anthropic 協定。</p>
+          <header class="page-top">
+            <div class="page-title-bar">
+              <div>
+                <h1 class="page-h1">開放 Agent API 閘道</h1>
+                <p class="page-subtitle">單一埠口同時服務 OpenAI、Ollama、LM Studio 與 Anthropic 外部客戶端。</p>
+              </div>
+              <div class="flex-row">
+                <button id="btnGwStart" type="button" class="btn btn-xs btn-primary" onclick="startGateway()">開啟閘道</button>
+                <button id="btnGwStop" type="button" class="btn btn-xs btn-danger" onclick="stopGateway()">關閉閘道</button>
+              </div>
+            </div>
+
+            <!-- Page 3 Gateway KPI Ribbon -->
+            <div class="kpi-ribbon" aria-label="開放閘道運行指標">
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>閘道狀態</span><span id="kpiGwBind">127.0.0.1</span></div>
+                <div id="kpiGwState" class="kpi-v">OFF</div>
+                <div id="kpiGwSub" class="kpi-sub">埠口 11435</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>累計請求數</span></div>
+                <div id="kpiGwReqTotal" class="kpi-v text-accent">0</div>
+                <div id="kpiGwActive" class="kpi-sub">執行中 0</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>預設思考深度</span></div>
+                <div id="kpiGwThink" class="kpi-v text-violet">none</div>
+                <div id="kpiGwThinkMode" class="kpi-sub">尊重客戶端參數</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>自動喚醒 / 安全</span></div>
+                <div id="kpiGwWake" class="kpi-v text-success">JIT ON</div>
+                <div id="kpiGwKeyState" class="kpi-sub">API Key 檢查中</div>
+              </div>
+            </div>
+          </header>
+
+          <div class="workspace-split split-gateway">
+            <!-- LEFT: CONTROLS -->
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag ctrl">操控</span>
+                    <h2 class="zone-title">網路綁定、喚醒與思考政策</h2>
                   </div>
-                  <div class="flex-row">
-                    <button id="btnGwStart" type="button" class="btn btn-sm btn-primary" onclick="startGateway()">開啟</button>
-                    <button id="btnGwStop" type="button" class="btn btn-sm btn-danger" onclick="stopGateway()">關閉</button>
-                  </div>
+                  <button type="button" class="btn btn-xs btn-primary" onclick="saveGatewayConfig()">套用設定</button>
                 </div>
 
-                <div id="gwLanWarn" class="banner banner-warn" style="display:none;" role="alert">
+                <div id="gwLanWarn" class="banner" style="display:none;" role="alert">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  <div><strong>已對外開放但尚未設定 API Key</strong> — 建議立即產生金鑰並套用，保護區網與 Tailscale 存取安全。</div>
+                  <span><strong>對外開放未設 API Key</strong> — 建議立即產生金鑰並套用。</span>
                 </div>
 
                 <div class="form-2col">
@@ -2064,11 +1832,11 @@
                     </select>
                   </div>
                   <div class="field">
-                    <label for="gwPort">閘道連接埠</label>
+                    <label for="gwPort">閘道埠號</label>
                     <input id="gwPort" class="control control-full control-mono" type="number" min="1024" max="65535" value="11435" />
                   </div>
                   <div class="field">
-                    <label for="gwIdle">閒置自動釋放</label>
+                    <label for="gwIdle">閒置自動卸載</label>
                     <select id="gwIdle" class="control control-full">
                       <option value="0">永不卸載（常駐）</option>
                       <option value="10">閒置 10 分鐘</option>
@@ -2077,9 +1845,9 @@
                     </select>
                   </div>
                   <div class="field">
-                    <label for="gwThinkingLevel">預設思考深度（即時生效）</label>
+                    <label for="gwThinkingLevel">預設思考深度（免重啟）</label>
                     <select id="gwThinkingLevel" class="control control-full" onchange="applyGatewayThinking()">
-                      <option value="none" selected>關閉（none · 預設最快）</option>
+                      <option value="none" selected>關閉（none）</option>
                       <option value="minimal">極低（minimal）</option>
                       <option value="low">低（low）</option>
                       <option value="medium">中（medium）</option>
@@ -2089,30 +1857,27 @@
                   </div>
                 </div>
 
-                <div class="grid-gap-3">
-                  <label class="switch-row" for="gwAutoWake">
-                    <div>
-                      <span class="switch-title">請求自動喚醒模型（JIT Auto Wake）</span>
-                      <span class="switch-sub">模型未啟動時收到外部呼叫會自動載入預設量化包並回傳結果。</span>
-                    </div>
-                    <input id="gwAutoWake" class="switch-input" type="checkbox" checked />
-                  </label>
+                <label class="switch-row" for="gwAutoWake">
+                  <div>
+                    <span class="switch-title">請求自動喚醒模型（JIT）</span>
+                    <span class="switch-sub">模型未載入時收到外部呼叫自動喚醒回傳。</span>
+                  </div>
+                  <input id="gwAutoWake" class="switch-input" type="checkbox" checked />
+                </label>
 
-                  <label class="switch-row" for="gwForceThinking">
-                    <div>
-                      <span class="switch-title">強制覆蓋外部 Agent 的思考等級</span>
-                      <span class="switch-sub">預設關閉以尊重客戶端指定；開啟後強制套用上方思考深度。</span>
-                    </div>
-                    <input id="gwForceThinking" class="switch-input" type="checkbox" onchange="applyGatewayThinking()" />
-                  </label>
-                </div>
+                <label class="switch-row" for="gwForceThinking">
+                  <div>
+                    <span class="switch-title">強制覆蓋外部思考等級</span>
+                    <span class="switch-sub">忽略客戶端請求參數，統一套用上方深度。</span>
+                  </div>
+                  <input id="gwForceThinking" class="switch-input" type="checkbox" onchange="applyGatewayThinking()" />
+                </label>
 
                 <div class="field">
                   <label for="gwApiKey">API Key 保護（選填）</label>
                   <div class="apikey-row">
-                    <input id="gwApiKey" class="control control-mono" type="text" autocomplete="off" placeholder="留空表示免驗證；開放區網建議設定" />
-                    <button type="button" class="btn btn-sm" onclick="genApiKey()">隨機產生</button>
-                    <button type="button" class="btn btn-sm btn-primary" onclick="saveGatewayConfig()">套用設定</button>
+                    <input id="gwApiKey" class="control control-mono" type="text" autocomplete="off" placeholder="留空表示免驗證" />
+                    <button type="button" class="btn btn-xs" onclick="genApiKey()">隨機產生</button>
                   </div>
                 </div>
 
@@ -2121,172 +1886,169 @@
                   <div id="gwLanList" class="lan-list"></div>
                 </div>
               </div>
-
-              <!-- Quick-Copy Protocol Endpoints -->
-              <div class="surface-card grid-gap-3">
-                <div>
-                  <h2 class="section-title">四協定標準端點</h2>
-                  <p class="section-desc">點擊複製即可貼進 Cline、Cursor、Claude Code、Magpie 或 Open WebUI。</p>
-                </div>
-
-                <div class="ep-grid">
-                  <div class="ep-card">
-                    <div style="min-inline-size:0;">
-                      <div class="ep-name">OpenAI / LM Studio 相容</div>
-                      <div id="gwEpOpenAI" class="ep-val">http://127.0.0.1:11435/v1</div>
-                    </div>
-                    <button type="button" class="btn btn-sm" onclick="copyById('gwEpOpenAI')">複製</button>
-                  </div>
-
-                  <div class="ep-card">
-                    <div style="min-inline-size:0;">
-                      <div class="ep-name">Ollama 相容端點</div>
-                      <div id="gwEpOllama" class="ep-val">http://127.0.0.1:11435</div>
-                    </div>
-                    <button type="button" class="btn btn-sm" onclick="copyById('gwEpOllama')">複製</button>
-                  </div>
-
-                  <div class="ep-card">
-                    <div style="min-inline-size:0;">
-                      <div class="ep-name">Anthropic / Claude Code</div>
-                      <div id="gwEpAnthropic" class="ep-val">http://127.0.0.1:11435</div>
-                    </div>
-                    <button type="button" class="btn btn-sm" onclick="copyById('gwEpAnthropic')">複製</button>
-                  </div>
-
-                  <div class="ep-card">
-                    <div style="min-inline-size:0;">
-                      <div class="ep-name">LM Studio 模型清單</div>
-                      <div id="gwEpLms" class="ep-val">http://127.0.0.1:11435/api/v0/models</div>
-                    </div>
-                    <button type="button" class="btn btn-sm" onclick="copyById('gwEpLms')">複製</button>
-                  </div>
-
-                  <div class="ep-card">
-                    <div style="min-inline-size:0;">
-                      <div class="ep-name">推薦模型名稱（Model ID）</div>
-                      <div id="gwEpModel" class="ep-val">inkling-2-mini-sq-10</div>
-                    </div>
-                    <button type="button" class="btn btn-sm" onclick="copyById('gwEpModel')">複製</button>
-                  </div>
-                </div>
-              </div>
             </div>
 
-            <!-- Live Developer Traffic Table -->
-            <div class="surface-card">
-              <div class="section-head">
-                <div>
-                  <h2 class="section-title">即時流量監控</h2>
-                  <p class="section-desc">所有通過閘道的 OpenAI、Ollama、LM Studio 與 Anthropic 請求紀錄。</p>
+            <!-- RIGHT: OBSERVE (Endpoints + Live Traffic Monitor) -->
+            <div class="zone-pane">
+              <div class="zone-card">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">觀測</span>
+                    <h2 class="zone-title">四協定快速複製端點</h2>
+                  </div>
+                  <span id="gwEpModel" class="mono-pill">inkling-2-mini-sq-10</span>
                 </div>
-                <span id="gwStatsHint" class="mono-pill">總請求數：0</span>
+                <div class="ep-grid-2">
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">OpenAI / LM Studio</div><div id="gwEpOpenAI" class="ep-val">http://127.0.0.1:11435/v1</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('gwEpOpenAI')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">Ollama 相容</div><div id="gwEpOllama" class="ep-val">http://127.0.0.1:11435</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('gwEpOllama')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">Anthropic / Claude Code</div><div id="gwEpAnthropic" class="ep-val">http://127.0.0.1:11435</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('gwEpAnthropic')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">LM Studio 模型清單</div><div id="gwEpLms" class="ep-val">http://127.0.0.1:11435/api/v0/models</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('gwEpLms')">複製</button>
+                  </div>
+                </div>
               </div>
 
-              <div class="table-wrapper" tabindex="0" role="region" aria-label="即時流量監控表格">
-                <table class="req-table">
-                  <caption class="visually-hidden">外部 Agent 請求即時紀錄</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">時間</th>
-                      <th scope="col">協定</th>
-                      <th scope="col">端點</th>
-                      <th scope="col">來源</th>
-                      <th scope="col">思考等級</th>
-                      <th scope="col">狀態</th>
-                      <th scope="col">Tokens</th>
-                      <th scope="col">出字速度</th>
-                      <th scope="col">耗時</th>
-                    </tr>
-                  </thead>
-                  <tbody id="gwReqBody">
-                    <tr><td colspan="9" style="text-align:center; color:var(--ink-muted); padding:24px;">尚無外部 Agent 請求紀錄</td></tr>
-                  </tbody>
-                </table>
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">觀測</span>
+                    <h2 class="zone-title">即時流量監控</h2>
+                  </div>
+                  <span id="gwStatsHint" class="mono-pill">閒置 0s</span>
+                </div>
+                <div class="table-wrapper" tabindex="0" role="region" aria-label="即時流量監控表格">
+                  <table class="req-table">
+                    <caption class="visually-hidden">外部 Agent 請求即時紀錄</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">時間</th>
+                        <th scope="col">協定</th>
+                        <th scope="col">端點</th>
+                        <th scope="col">思考</th>
+                        <th scope="col">狀態</th>
+                        <th scope="col">Tokens</th>
+                        <th scope="col">速度</th>
+                        <th scope="col">耗時</th>
+                      </tr>
+                    </thead>
+                    <tbody id="gwReqBody">
+                      <tr><td colspan="8" style="text-align:center; color:var(--ink-muted); padding:20px;">尚無外部 Agent 請求紀錄</td></tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             WORKBENCH 4: GUIDE & DIRECT SDK RECIPES
-             ========================================================= -->
+        <!-- =======================================================
+             PAGE 4: 端點與串接指南
+             Top = 4 Reference KPIs | Left = 場景與複製 | Right = 範例碼
+             ======================================================= -->
         <section id="tab-guide" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-guide" hidden>
-          <div class="panel-stack">
-            <div class="surface-card">
-              <div class="section-head">
-                <div>
-                  <h2 class="section-title">推薦使用情境</h2>
-                  <p class="section-desc">針對不同工作負載挑選最合適的模式與上下文長度。</p>
-                </div>
-              </div>
-
-              <div class="scenario-grid">
-                <article class="scenario-card">
-                  <h3>1. 日常對話與寫作</h3>
-                  <p>點擊左側「開啟 Strata 對話」，直接開啟內建聊天介面，支援多輪串流與 7 級思考切換。</p>
-                  <div class="tag-row">
-                    <span class="tag">Fast 模式</span>
-                    <span class="tag">Win 37–38 t/s</span>
-                    <span class="tag">M5 32.7 t/s</span>
-                  </div>
-                </article>
-                <article class="scenario-card">
-                  <h3>2. 超長文與程式碼庫分析</h3>
-                  <p>Windows 12 GB 穩跑 64K（32 tok/s）；Mac M5 24 GB 直上 180K 且具 478 p/s 極速 Prefill 與 24.6 倍前綴複用。</p>
-                  <div class="tag-row">
-                    <span class="tag">Win 64K</span>
-                    <span class="tag">Mac 180K</span>
-                  </div>
-                </article>
-                <article class="scenario-card">
-                  <h3>3. IDE 與跨機 Agent 串接</h3>
-                  <p>經由閘道 <code>:11435</code> 接入 Cline、Roo Code、Cursor、Magpie 與 Open WebUI，並支援 Tailscale 跨機呼叫。</p>
-                  <div class="tag-row">
-                    <span class="tag">OpenAI /v1</span>
-                    <span class="tag">Ollama API</span>
-                  </div>
-                </article>
-                <article class="scenario-card">
-                  <h3>4. Claude Code 原生協定</h3>
-                  <p>完整實作 Anthropic <code>/v1/messages</code> 與 <code>count_tokens</code>，預設關閉思考避免燒光短額度。</p>
-                  <div class="tag-row">
-                    <span class="tag">Anthropic API</span>
-                    <span class="tag">100% 離線</span>
-                  </div>
-                </article>
+          <header class="page-top">
+            <div class="page-title-bar">
+              <div>
+                <h1 class="page-h1">端點與串接指南</h1>
+                <p class="page-subtitle">快速查閱本機直連埠、標準模型 ID、四大推薦情境與 Python SDK 範例。</p>
               </div>
             </div>
 
-            <div class="surface-card grid-gap-4">
-              <div>
-                <h2 class="section-title">本機引擎直連參數與 Python 範例</h2>
-                <p class="section-desc">直接連接後端推論埠（預設 8081），不經閘道轉發。</p>
+            <div class="kpi-ribbon" aria-label="串接重點資訊">
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>本機引擎直連</span></div>
+                <div id="kpiDirectPort" class="kpi-v">:8081</div>
+                <div class="kpi-sub">127.0.0.1 僅限本機</div>
               </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>開放 Agent 閘道</span></div>
+                <div id="kpiGuideGwPort" class="kpi-v text-accent">:11435</div>
+                <div class="kpi-sub">四協定＋自動喚醒</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>標準模型 ID</span></div>
+                <div id="kpiModelId" class="kpi-v text-success">inkling-2-mini</div>
+                <div class="kpi-sub">自動對應目前量化包</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>相容協定</span></div>
+                <div class="kpi-v text-violet">4 協定</div>
+                <div class="kpi-sub">OpenAI / Ollama / LMS / Claude</div>
+              </div>
+            </div>
+          </header>
 
-              <div class="form-2col">
-                <div class="ep-card">
-                  <div style="min-inline-size:0;"><div class="ep-name">Strata 網頁聊天室</div><div id="epChat" class="ep-val">http://127.0.0.1:8081</div></div>
-                  <button type="button" class="btn btn-sm" onclick="copyById('epChat')">複製</button>
+          <div class="workspace-split split-even">
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag obs">指南</span>
+                    <h2 class="zone-title">四大推薦工作流與快速複製</h2>
+                  </div>
                 </div>
-                <div class="ep-card">
-                  <div style="min-inline-size:0;"><div class="ep-name">OpenAI Base URL</div><div id="epOpenAI" class="ep-val">http://127.0.0.1:8081/v1</div></div>
-                  <button type="button" class="btn btn-sm" onclick="copyById('epOpenAI')">複製</button>
+                <div class="scenario-grid">
+                  <article class="scenario-card">
+                    <h3>1. 日常對話與寫作</h3>
+                    <p>點左側「開啟 Strata 對話」，直接開啟內建聊天介面，享多輪串流與 7 級思考。</p>
+                    <div class="tag-row"><span class="tag">Fast</span><span class="tag">Win 37–38 / M5 32.7 t/s</span></div>
+                  </article>
+                  <article class="scenario-card">
+                    <h3>2. 超長文與大型程式碼庫</h3>
+                    <p>Win 12 GB 穩跑 64K（32 t/s）；Mac 24 GB 直上 180K 並具 24.6 倍前綴快取複用。</p>
+                    <div class="tag-row"><span class="tag">Win 64K</span><span class="tag">Mac 180K</span></div>
+                  </article>
+                  <article class="scenario-card">
+                    <h3>3. IDE 與跨機 Agent</h3>
+                    <p>經 <code>:11435</code> 接入 Cline、Roo Code、Cursor、Magpie 與 Open WebUI。</p>
+                    <div class="tag-row"><span class="tag">OpenAI /v1</span><span class="tag">Ollama</span></div>
+                  </article>
+                  <article class="scenario-card">
+                    <h3>4. Claude Code 原生協定</h3>
+                    <p>原生支援 <code>/v1/messages</code>，預設關閉思考不燒額度，按需開啟深度推理。</p>
+                    <div class="tag-row"><span class="tag">Anthropic</span><span class="tag">100% 離線</span></div>
+                  </article>
                 </div>
-                <div class="ep-card">
-                  <div style="min-inline-size:0;"><div class="ep-name">Anthropic Base URL</div><div id="epAnthropic" class="ep-val">http://127.0.0.1:8081</div></div>
-                  <button type="button" class="btn btn-sm" onclick="copyById('epAnthropic')">複製</button>
-                </div>
-                <div class="ep-card">
-                  <div style="min-inline-size:0;"><div class="ep-name">模型名稱（Model ID）</div><div id="epModel" class="ep-val">inkling-2-mini-sq-10</div></div>
-                  <button type="button" class="btn btn-sm" onclick="copyById('epModel')">複製</button>
+
+                <div class="ep-grid-2" style="margin-block-start:auto;">
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">Strata 網頁聊天室</div><div id="epChat" class="ep-val">http://127.0.0.1:8081</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('epChat')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">OpenAI Base URL</div><div id="epOpenAI" class="ep-val">http://127.0.0.1:8081/v1</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('epOpenAI')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">Anthropic Base URL</div><div id="epAnthropic" class="ep-val">http://127.0.0.1:8081</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('epAnthropic')">複製</button>
+                  </div>
+                  <div class="ep-card">
+                    <div style="min-inline-size:0;"><div class="ep-name">量化包模型 ID</div><div id="epModel" class="ep-val">inkling-2-mini-sq-10</div></div>
+                    <button type="button" class="btn btn-xs" onclick="copyById('epModel')">複製</button>
+                  </div>
                 </div>
               </div>
+            </div>
 
-              <div class="code-card">
-                <div class="code-head">
-                  <span>Python · OpenAI SDK</span>
-                  <button type="button" class="btn btn-sm" onclick="copyById('pySnippet')">複製程式碼</button>
+            <div class="zone-pane">
+              <div class="zone-card zone-card-grow">
+                <div class="zone-head">
+                  <div class="zone-head-left">
+                    <span class="role-tag ctrl">範例</span>
+                    <h2 class="zone-title">Python（OpenAI SDK）即時呼叫</h2>
+                  </div>
+                  <button type="button" class="btn btn-xs btn-primary" onclick="copyById('pySnippet')">複製程式碼</button>
                 </div>
                 <pre id="pySnippet" class="code-pre">from openai import OpenAI
 
@@ -2298,27 +2060,64 @@ resp = client.chat.completions.create(
     max_tokens=1024,
 )
 print(resp.choices[0].message.content)</pre>
+
+                <div class="lock-summary">
+                  <strong>Windows 顯存排障提醒</strong>：若速度異常掉至個位數，檢查 <code>dwm.exe</code> 或背景 Embedding 是否佔用顯存；按 <code>Win + Ctrl + Shift + B</code> 重置顯卡驅動後重啟模型即可滿血回歸。
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             WORKBENCH 5: TERMINAL LOG STREAM
-             ========================================================= -->
+        <!-- =======================================================
+             PAGE 5: 即時終端機日誌
+             Top = 4 Log KPIs | Main = Full-Height Wrapped Terminal
+             ======================================================= -->
         <section id="tab-logs" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-logs" hidden>
+          <header class="page-top">
+            <div class="page-title-bar">
+              <div>
+                <h1 class="page-h1">即時終端機日誌</h1>
+                <p class="page-subtitle">監控底層推論引擎載入細節、KV 配置與伺服器執行紀錄（自動換行無橫向溢出）。</p>
+              </div>
+            </div>
+
+            <div class="kpi-ribbon" aria-label="日誌監控指標">
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>日誌來源</span></div>
+                <div id="kpiLogKind" class="kpi-v text-accent">引擎日誌</div>
+                <div class="kpi-sub">Engine / Server 切換</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>目前檔案</span></div>
+                <div id="logFilePath" class="kpi-v" style="font-size:0.9rem;">—</div>
+                <div class="kpi-sub">最新尾端 200 行</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>顯示行數</span></div>
+                <div id="kpiLogLines" class="kpi-v">0</div>
+                <div id="kpiLogFilterHint" class="kpi-sub">未套用篩選</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-k"><span>引擎狀態</span></div>
+                <div id="kpiLogState" class="kpi-v">IDLE</div>
+                <div class="kpi-sub">每 2.5 秒自動更新</div>
+              </div>
+            </div>
+          </header>
+
           <div class="terminal-shell">
             <div class="terminal-bar">
               <div class="flex-row">
-                <button id="logBtnEngine" type="button" class="btn btn-sm btn-primary" onclick="setLogKind('engine')">引擎日誌</button>
-                <button id="logBtnServer" type="button" class="btn btn-sm" onclick="setLogKind('server')">伺服器日誌</button>
-                <span id="logFilePath" class="mono-pill">尚未載入</span>
+                <span class="role-tag ctrl">操控</span>
+                <button id="logBtnEngine" type="button" class="btn btn-xs btn-primary" onclick="setLogKind('engine')">引擎日誌</button>
+                <button id="logBtnServer" type="button" class="btn btn-xs" onclick="setLogKind('server')">伺服器日誌</button>
               </div>
               <div class="flex-row">
                 <label for="logFilter" class="visually-hidden">篩選日誌關鍵字</label>
-                <input id="logFilter" class="control control-mono" style="min-block-size:30px; inline-size:180px;" type="search" placeholder="篩選關鍵字..." oninput="renderFilteredLogs()" />
-                <button type="button" class="btn btn-sm btn-ghost" onclick="refreshLogs()">重新整理</button>
-                <button type="button" class="btn btn-sm btn-ghost" onclick="openFolder('logs')">開啟目錄</button>
+                <input id="logFilter" class="control control-mono" style="min-block-size:26px; inline-size:170px;" type="search" placeholder="篩選關鍵字..." oninput="renderFilteredLogs()" />
+                <button type="button" class="btn btn-xs btn-ghost" onclick="refreshLogs()">重新整理</button>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="openFolder('logs')">開啟目錄</button>
               </div>
             </div>
             <pre id="logBox" class="log-pre" role="log" aria-label="即時系統日誌">載入中...</pre>
@@ -2340,8 +2139,8 @@ print(resp.choices[0].message.content)</pre>
   <!-- Native Modal <dialog> for Shutdown Confirmation -->
   <dialog id="shutdownDialog" class="modal-dialog" aria-labelledby="shutdownDialogTitle">
     <div class="modal-body">
-      <h2 id="shutdownDialogTitle" style="font-size:1.1rem;">關閉 Strata Studio 控制台</h2>
-      <p id="shutdownDialogDesc" style="font-size:0.86rem; color:var(--ink-secondary);">模型目前仍在背景運行中。請選擇是否同時停止模型並釋放記憶體。</p>
+      <h2 id="shutdownDialogTitle" style="font-size:1.05rem;">關閉 Strata Studio 控制台</h2>
+      <p id="shutdownDialogDesc" style="font-size:0.84rem; color:var(--ink-secondary);">模型目前仍在背景運行中。請選擇是否同時停止模型並釋放記憶體。</p>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('shutdownDialog').close()">取消</button>
         <button type="button" class="btn" onclick="confirmShutdown(false)">僅關閉控制台（保留背景）</button>
@@ -2353,7 +2152,6 @@ print(resp.choices[0].message.content)</pre>
   <script>
     const GUI_HEADERS = { "X-Inkling-GUI": "1" };
 
-    /* Studio Reactive State */
     const state = {
       pack: "SQ-10",
       mode: "fast",
@@ -2372,22 +2170,22 @@ print(resp.choices[0].message.content)</pre>
     const LOCK_SVG = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 
     const PACK_META = {
-      "SQ-10": { weightGb: 9.75, metalBase: 11.09, sub: "10.5 GB · 極速" },
-      "SQ-15": { weightGb: 13.36, metalBase: 14.70, sub: "14.4 GB · 96.7%" },
-      "SQ-20": { weightGb: 18.04, metalBase: 19.40, sub: "19.4 GB · 無損" }
+      "SQ-10": { weightGb: 9.75, metalBase: 11.09, sub: "10.5G · 極速" },
+      "SQ-15": { weightGb: 13.36, metalBase: 14.70, sub: "14.4G · 高精度" },
+      "SQ-20": { weightGb: 18.04, metalBase: 19.40, sub: "19.4G · 無損" }
     };
 
     const CONTEXT_LIST = [8192, 16384, 32768, 65536, 131072, 184320, 262144, 524288, 1048576];
     const KV_LIST = [
-      { id: "fp16", label: "fp16", sub: "原生半精度" },
-      { id: "fp8", label: "fp8", sub: "省半顯存" },
+      { id: "fp16", label: "fp16", sub: "半精度" },
+      { id: "fp8", label: "fp8", sub: "省顯存" },
       { id: "k8v8", label: "k8v8", sub: "CUDA" },
       { id: "k8v4", label: "k8v4", sub: "CUDA" }
     ];
     const CHUNK_LIST = [
-      { id: 256, label: "256", sub: "極省" },
+      { id: 256, label: "256", sub: "省" },
       { id: 512, label: "512", sub: "標準" },
-      { id: 1024, label: "1024", sub: "高吞吐" }
+      { id: 1024, label: "1024", sub: "快" }
     ];
 
     const PRESETS = {
@@ -2427,7 +2225,7 @@ print(resp.choices[0].message.content)</pre>
       return fetch(url, { ...opts, headers });
     }
 
-    /* Three-state color-scheme toggle (System / Light / Dark) */
+    /* Three-state color-scheme toggle */
     function initThemeUI() {
       let mode = "system";
       try {
@@ -2487,9 +2285,7 @@ print(resp.choices[0].message.content)</pre>
       if (typeof _toastEl.showPopover === "function") {
         try {
           if (!_toastEl.matches(":popover-open")) _toastEl.showPopover();
-        } catch (e) {
-          _toastEl.classList.add("show");
-        }
+        } catch (e) { _toastEl.classList.add("show"); }
       } else {
         _toastEl.classList.add("show");
       }
@@ -2516,14 +2312,12 @@ print(resp.choices[0].message.content)</pre>
     function hideToast() {
       clearTimeout(_toastTimer);
       if (typeof _toastEl.hidePopover === "function") {
-        try {
-          if (_toastEl.matches(":popover-open")) _toastEl.hidePopover();
-        } catch (e) {}
+        try { if (_toastEl.matches(":popover-open")) _toastEl.hidePopover(); } catch (e) {}
       }
       _toastEl.classList.remove("show");
     }
 
-    /* Accessible Vertical Tablist (ArrowUp / ArrowDown / Home / End) */
+    /* Accessible Vertical Tablist */
     const TAB_BUTTONS = [...document.querySelectorAll('#mainTablist [role="tab"]')];
 
     function switchTab(name, focusTab = false) {
@@ -2556,7 +2350,7 @@ print(resp.choices[0].message.content)</pre>
       });
     });
 
-    /* Interactive Tuning Studio & Live Memory Envelope Visualizer */
+    /* Tuning Studio + Live Memory Envelope + KPI Sync */
     function renderTuningStudio(showFeedback = false) {
       const st = state.status;
       if (!st || !st.capabilities) return;
@@ -2571,89 +2365,78 @@ print(resp.choices[0].message.content)</pre>
         installedMap[p.pack] = !!p.installed;
       });
 
-      /* 1. Validate Pack */
       const curPackLim = (caps.pack_limits && caps.pack_limits[state.pack]) || { supported: true, max_context: 65536 };
       if (!curPackLim.supported) {
         state.pack = "SQ-10";
-        adjusted.push("量化包已自動切回 SQ-10");
+        adjusted.push("量化包已切回 SQ-10");
       }
       const activePackLim = (caps.pack_limits && caps.pack_limits[state.pack]) || { supported: true, max_context: 65536 };
       const maxCtx = activePackLim.max_context || 65536;
 
-      /* 2. Clamp Context */
       if (state.context > maxCtx) {
         state.context = maxCtx;
-        adjusted.push(`上下文已自動調回 ${state.pack} 上限 ${fmtCtxK(maxCtx)}`);
+        adjusted.push(`上下文已調回 ${state.pack} 上限 ${fmtCtxK(maxCtx)}`);
       }
 
-      /* 3. Compute Allowed KV & Clamp */
       const allowedKv = new Set(caps.allowed_kv || ["fp8", "fp16"]);
       const lockedKvReasons = { ...(caps.locked_kv || {}) };
       if (!plat.is_mac && (hw.gpu_vram_gb || 12) <= 12 && state.context >= 65536) {
         if (plat.backend === "hip") {
           allowedKv.delete("fp16");
-          lockedKvReasons.fp16 = "12 GB 64K 需用 fp8";
+          lockedKvReasons.fp16 = "64K 需用 fp8";
         } else {
           allowedKv.delete("fp16");
           allowedKv.delete("fp8");
           allowedKv.delete("k8v8");
-          lockedKvReasons.fp16 = "12 GB 64K 需用 k8v4";
-          lockedKvReasons.fp8 = "12 GB 64K 需用 k8v4";
-          lockedKvReasons.k8v8 = "12 GB 64K 需用 k8v4";
+          lockedKvReasons.fp16 = "64K 需用 k8v4";
+          lockedKvReasons.fp8 = "64K 需用 k8v4";
+          lockedKvReasons.k8v8 = "64K 需用 k8v4";
         }
       }
       if (!allowedKv.has(state.kv)) {
         state.kv = allowedKv.has(plat.default_kv) ? plat.default_kv : ([...allowedKv][0] || "fp8");
-        adjusted.push(`KV 已自動切換為 ${state.kv}`);
+        adjusted.push(`KV 已切為 ${state.kv}`);
       }
 
-      /* 4. Clamp Chunk */
       const allowedChunks = new Set(caps.allowed_chunks || [256, 512]);
       if (!allowedChunks.has(state.chunk)) {
         state.chunk = allowedChunks.has(plat.default_chunk) ? plat.default_chunk : 512;
-        adjusted.push(`Chunk 已自動調整為 ${state.chunk}`);
+        adjusted.push(`Chunk 已調為 ${state.chunk}`);
       }
 
-      /* Render Pack Pills */
       document.getElementById("packPills").innerHTML = ["SQ-10", "SQ-15", "SQ-20"].map(pk => {
         const meta = PACK_META[pk];
         const lim = (caps.pack_limits && caps.pack_limits[pk]) || { supported: true, reason: "" };
         const installed = installedMap[pk] !== false;
         const locked = !lim.supported || !installed || isRunning;
         const pressed = state.pack === pk;
-        const note = !lim.supported ? (lim.reason || "超出本機上限") : (!installed ? "未安裝" : meta.sub);
-        const icon = (!lim.supported || !installed) ? LOCK_SVG : "";
-        return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} onclick="pickPack('${pk}')">${icon}<span>${pk}</span><span class="sub">${escHtml(note)}</span></button>`;
+        const note = !lim.supported ? "超限" : (!installed ? "未裝" : meta.sub);
+        return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} onclick="pickPack('${pk}')">${(!lim.supported || !installed) ? LOCK_SVG : ""}<span>${pk}</span><span class="sub">${escHtml(note)}</span></button>`;
       }).join("");
 
-      /* Render Context Pills */
       document.getElementById("ctxPills").innerHTML = CONTEXT_LIST.map(c => {
         const locked = c > maxCtx;
         const pressed = state.context === c;
         return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} title="${locked ? escHtml(`超出本機 ${state.pack} ${caps.vram_limit_label}`) : ""}" onclick="pickContext(${c})">${locked ? LOCK_SVG : ""}<span>${fmtCtxK(c)}</span></button>`;
       }).join("");
 
-      /* Render KV Pills */
       document.getElementById("kvPills").innerHTML = KV_LIST.map(k => {
         const locked = !allowedKv.has(k.id);
         const pressed = state.kv === k.id;
-        const sub = locked ? (lockedKvReasons[k.id] || "不支援") : k.sub;
+        const sub = locked ? (lockedKvReasons[k.id] || "鎖定") : k.sub;
         return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} onclick="pickKv('${k.id}')">${locked ? LOCK_SVG : ""}<span>${k.label}</span><span class="sub">${escHtml(sub)}</span></button>`;
       }).join("");
 
-      /* Render Chunk Pills */
       document.getElementById("chunkPills").innerHTML = CHUNK_LIST.map(ch => {
         const locked = !allowedChunks.has(ch.id);
         const pressed = state.chunk === ch.id;
-        const sub = locked ? "12 GB 鎖定" : ch.sub;
+        const sub = locked ? "鎖定" : ch.sub;
         return `<button type="button" class="opt-pill" aria-pressed="${pressed}" ${locked ? "disabled" : ""} onclick="pickChunk(${ch.id})">${locked ? LOCK_SVG : ""}<span>${ch.label}</span><span class="sub">${escHtml(sub)}</span></button>`;
       }).join("");
 
-      /* Update Nav Badge & Live Memory Envelope Visualizer */
       document.getElementById("navCtxBadge").textContent = fmtCtxK(state.context);
-      updateMemoryEnvelope();
+      document.getElementById("kpiMaxCtxVal").textContent = fmtCtxK(maxCtx);
 
-      /* Update Machine Lock Summary */
       const lockedTags = [];
       Object.keys(caps.locked_kv || {}).forEach(k => lockedTags.push(k));
       Object.keys(caps.locked_chunks || {}).forEach(c => lockedTags.push(`chunk ${c}`));
@@ -2662,9 +2445,19 @@ print(resp.choices[0].message.content)</pre>
       });
       const firstLockedCtx = CONTEXT_LIST.find(c => c > maxCtx);
       if (firstLockedCtx) lockedTags.push(`${fmtCtxK(firstLockedCtx)}+`);
+
+      document.getElementById("kpiLockSub").textContent = lockedTags.length
+        ? `已鎖定 ${lockedTags.slice(0, 3).join(" / ")}`
+        : "全部選項已解鎖";
       document.getElementById("machineLockBanner").innerHTML =
-        `<strong>${escHtml(hw.gpu_name || "本機裝置")}</strong> · <code>${escHtml(state.pack)}</code> 已解鎖最高 <strong>${fmtCtxK(maxCtx)}</strong>` +
+        `<strong>${escHtml(hw.gpu_name || "本機裝置")}</strong> · <code>${escHtml(state.pack)}</code> 解鎖至 <strong>${fmtCtxK(maxCtx)}</strong>` +
         (lockedTags.length ? ` · 已自動鎖定：<code>${escHtml(lockedTags.join(" / "))}</code>` : "");
+
+      const draftFlags = state.mode === "dspark" ? "--draft dspark --draft-adapt" : "--draft off";
+      const extraFlag = (!plat.is_mac && plat.backend === "hip") ? " --vram-experts-gb 8.5" : ` --chunk ${state.chunk}`;
+      document.getElementById("fastMeta").textContent = `--kv ${state.kv} ${draftFlags} --max-context ${state.context}${extraFlag}`;
+
+      updateMemoryEnvelope();
 
       if (showFeedback && adjusted.length) {
         showToast("已依本機硬體自動調整：" + adjusted.join("；"));
@@ -2687,14 +2480,17 @@ print(resp.choices[0].message.content)</pre>
       const baseModelGib = (isMac ? meta.metalBase : meta.weightGb) + chunkExtra;
       const kvPer32k = state.kv === "fp16" ? 1.0 : (state.kv === "k8v4" ? 0.375 : 0.5);
       const kvGib = (state.context / 32768) * kvPer32k + (isMac ? 0.12 : 0.08);
-      const freeGib = Math.max(0, capGib - baseModelGib - kvGib);
+      const totalGib = baseModelGib + kvGib;
+      const freeGib = Math.max(0, capGib - totalGib);
 
       const modelPct = Math.min(100, (baseModelGib / capGib) * 100);
       const kvPct = Math.min(100 - modelPct, (kvGib / capGib) * 100);
 
-      document.getElementById("envCapLabel").textContent = isMac
-        ? `Metal 上限 ${capGib.toFixed(2)} GiB`
-        : `VRAM 總量 ${capGib.toFixed(0)} GB`;
+      document.getElementById("envCapLabel").textContent = isMac ? `Metal ${capGib.toFixed(2)} GiB` : `VRAM ${capGib.toFixed(0)} GB`;
+      document.getElementById("kpiCapShort").textContent = isMac ? `上限 ${capGib.toFixed(1)}G` : `上限 ${capGib.toFixed(0)}G`;
+      document.getElementById("kpiAllocVal").textContent = `${totalGib.toFixed(2)} GiB`;
+      document.getElementById("kpiFreeSub").textContent = `預估餘裕 ${freeGib.toFixed(2)} GiB`;
+
       document.getElementById("segModel").style.inlineSize = `${modelPct.toFixed(1)}%`;
       document.getElementById("segKv").style.inlineSize = `${kvPct.toFixed(1)}%`;
       document.getElementById("envModelGb").textContent = `${baseModelGib.toFixed(2)} GiB`;
@@ -2705,28 +2501,17 @@ print(resp.choices[0].message.content)</pre>
       if (isMac) updateMacHeroForPack(state.pack);
     }
 
-    function pickPack(pk) {
-      state.pack = pk;
-      renderTuningStudio(true);
-    }
-    function pickContext(ctx) {
-      state.context = ctx;
-      renderTuningStudio(true);
-    }
-    function pickKv(kv) {
-      state.kv = kv;
-      renderTuningStudio(true);
-    }
-    function pickChunk(ch) {
-      state.chunk = ch;
-      renderTuningStudio(true);
-    }
+    function pickPack(pk) { state.pack = pk; renderTuningStudio(true); }
+    function pickContext(ctx) { state.context = ctx; renderTuningStudio(true); }
+    function pickKv(kv) { state.kv = kv; renderTuningStudio(true); }
+    function pickChunk(ch) { state.chunk = ch; renderTuningStudio(true); }
 
     function selectMode(mode) {
       state.mode = mode;
       document.getElementById("cardFast").setAttribute("aria-pressed", mode === "fast" ? "true" : "false");
       document.getElementById("cardDspark").setAttribute("aria-pressed", mode === "dspark" ? "true" : "false");
       document.getElementById("playTemp").value = mode === "dspark" ? "0.2" : "1.0";
+      if (state.status) renderTuningStudio(false);
     }
 
     function setPlayEffort(level) {
@@ -2739,43 +2524,44 @@ print(resp.choices[0].message.content)</pre>
     function updateMacHeroForPack(packName) {
       const is10 = packName === "SQ-10";
       document.getElementById("metricSpeed").textContent = is10 ? "32.1–32.9 t/s" : "24.7–27.3 t/s";
-      document.getElementById("metricSpeedSub").textContent = is10 ? "原生 fp16 六項平均出字" : "96.68% 高精度 · 繁中 27.3";
+      document.getElementById("metricSpeedSub").textContent = is10 ? "原生 fp16 六項平均" : "96.68% 精度 · 繁中 27.3";
       document.getElementById("metricLong").textContent = is10 ? "477.9 p/s" : "424.0 p/s";
-      document.getElementById("metricLongSub").textContent = "9.6K 長文 Prefill 速度";
-      document.getElementById("metricBoot").textContent = is10 ? "0.7 s" : "0.8 s";
-      document.getElementById("metricBootSub").textContent = "mmap 零拷貝啟動";
+      document.getElementById("metricLongSub").textContent = "9.6K 長文 Prefill";
+      document.getElementById("metricBoot").textContent = is10 ? "冷啟動 0.7s" : "冷啟動 0.8s";
     }
 
     function renderBenchmarks(isMac, gpuName) {
       const title = document.getElementById("benchPanelTitle");
       const box = document.getElementById("benchRows");
       if (isMac) {
-        title.textContent = `${gpuName} 本機實測對照（Strata 0.1.72 · Metal 4 MPP）`;
+        title.textContent = `${gpuName} 實測對照（0.1.72 Metal 4）`;
         box.innerHTML = `
-          <div class="bench-item"><div><strong>SQ-10 DSpark + adapt（JSON / Agent）</strong></div><div class="bench-track"><div class="bench-fill violet" style="inline-size:100%;"></div></div><div class="bench-num text-violet">39.4–42.5 t/s</div></div>
-          <div class="bench-item"><div><strong>SQ-10 0.1.72 原生 fp16（六項平均）</strong></div><div class="bench-track"><div class="bench-fill" style="inline-size:79%;"></div></div><div class="bench-num text-success">32.1–32.9 t/s</div></div>
-          <div class="bench-item"><div>舊版 0.1.66 SQ-10（9.6K 僅 20.3）</div><div class="bench-track"><div class="bench-fill muted" style="inline-size:62%;"></div></div><div class="bench-num">25.75 t/s</div></div>
-          <div class="bench-item"><div><strong>SQ-15 0.1.72 高精度（繁中 27.3）</strong></div><div class="bench-track"><div class="bench-fill accent" style="inline-size:60%;"></div></div><div class="bench-num text-accent">24.7–27.3 t/s</div></div>
-          <div class="bench-item"><div>0.1.72 軟體 fp8（省 672 MiB 掉速 29%）</div><div class="bench-track"><div class="bench-fill muted" style="inline-size:54%;"></div></div><div class="bench-num">22.78 t/s</div></div>`;
+          <div class="bench-item"><span><strong>SQ-10 DSpark + adapt（JSON / Agent）</strong></span><span class="bench-num text-violet">39.4–42.5 t/s</span><div class="bench-track"><div class="bench-fill violet" style="inline-size:100%;"></div></div></div>
+          <div class="bench-item"><span><strong>SQ-10 0.1.72 原生 fp16（六項平均）</strong></span><span class="bench-num text-success">32.1–32.9 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:79%;"></div></div></div>
+          <div class="bench-item"><span>舊版 0.1.66 SQ-10（9.6K 僅 20.3）</span><span class="bench-num">25.75 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:62%;"></div></div></div>
+          <div class="bench-item"><span><strong>SQ-15 0.1.72 高精度（繁中 27.3）</strong></span><span class="bench-num text-accent">24.7–27.3 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:60%;"></div></div></div>
+          <div class="bench-item"><span>0.1.72 軟體 fp8（省 672M 掉速 29%）</span><span class="bench-num">22.78 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:54%;"></div></div></div>`;
       } else {
-        title.textContent = `${gpuName} 本機實測對照（Strata 0.1.72 · HIP）`;
+        title.textContent = `${gpuName} 實測對照（0.1.72 HIP）`;
         box.innerHTML = `
-          <div class="bench-item"><div><strong>0.1.72 滿血 32K（fp8 + vram-experts 8.5）</strong></div><div class="bench-track"><div class="bench-fill" style="inline-size:100%;"></div></div><div class="bench-num text-success">37–38 t/s</div></div>
-          <div class="bench-item"><div><strong>0.1.72 長文 64K（fp8 + vram-experts 8.5）</strong></div><div class="bench-track"><div class="bench-fill accent" style="inline-size:84%;"></div></div><div class="bench-num text-accent">32.0 t/s</div></div>
-          <div class="bench-item"><div>低溫爆發（DSpark · 英文程式與數學）</div><div class="bench-track"><div class="bench-fill violet" style="inline-size:83%;"></div></div><div class="bench-num text-violet">31.6 t/s</div></div>
-          <div class="bench-item"><div>官方 HF 卡片基準（RX 6700 XT hybrid）</div><div class="bench-track"><div class="bench-fill muted" style="inline-size:47%;"></div></div><div class="bench-num">17.8 t/s</div></div>
-          <div class="bench-item"><div>未調校預設（fp16 KV + DSpark）</div><div class="bench-track"><div class="bench-fill muted" style="inline-size:38%;"></div></div><div class="bench-num">14.4 t/s</div></div>`;
+          <div class="bench-item"><span><strong>0.1.72 滿血 32K（fp8 + experts 8.5）</strong></span><span class="bench-num text-success">37–38 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:100%;"></div></div></div>
+          <div class="bench-item"><span><strong>0.1.72 長文 64K（fp8 + experts 8.5）</strong></span><span class="bench-num text-accent">32.0 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:84%;"></div></div></div>
+          <div class="bench-item"><span>低溫爆發 DSpark（英文程式與數學）</span><span class="bench-num text-violet">31.6 t/s</span><div class="bench-track"><div class="bench-fill violet" style="inline-size:83%;"></div></div></div>
+          <div class="bench-item"><span>官方 HF 基準（RX 6700 XT hybrid）</span><span class="bench-num">17.8 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:47%;"></div></div></div>
+          <div class="bench-item"><span>未調校預設（fp16 KV + DSpark）</span><span class="bench-num">14.4 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:38%;"></div></div></div>`;
       }
     }
 
     function updateEndpointLabels(port, modelKey) {
       const mid = modelKey || "inkling-2-mini-sq-10";
       document.getElementById("hudEndpoint").textContent = `:${port}`;
+      document.getElementById("kpiDirectPort").textContent = `:${port}`;
       document.getElementById("epChat").textContent = `http://127.0.0.1:${port}`;
       document.getElementById("epOpenAI").textContent = `http://127.0.0.1:${port}/v1`;
       document.getElementById("epAnthropic").textContent = `http://127.0.0.1:${port}`;
       document.getElementById("epModel").textContent = mid;
       document.getElementById("gwEpModel").textContent = mid;
+      document.getElementById("kpiModelId").textContent = "inkling-2-mini";
       document.getElementById("pySnippet").textContent =
 `from openai import OpenAI
 
@@ -2799,37 +2585,38 @@ print(resp.choices[0].message.content)`;
         const engVer = (st.files && st.files.engine_semver) || "0.1.72";
         const packName = (st.files && st.files.model_pack) || "SQ-10";
 
-        /* Rail Status & Power Card */
         const pill = document.getElementById("statusPill");
         pill.className = "live-badge " + st.state;
         const labels = { stopped: "已停止", starting: "載入中", running: "運行中" };
         document.getElementById("statusText").textContent = labels[st.state] || st.state;
         document.getElementById("metaPid").textContent = st.pid ? `PID ${st.pid}` : "IDLE";
 
+        const logSt = document.getElementById("kpiLogState");
+        logSt.textContent = st.state === "running" ? `RUNNING (${st.pid})` : (st.state === "starting" ? "STARTING" : "IDLE");
+        logSt.style.color = st.state === "running" ? "var(--success)" : (st.state === "starting" ? "var(--warning)" : "var(--ink-secondary)");
+
         const sub = document.getElementById("railSubState");
         if (st.state === "running") {
           sub.textContent = `${packName} · ${st.kv} · ${fmtCtxK(st.context)} · ${fmtUptime(st.uptime_s)}`;
         } else if (st.state === "starting") {
-          sub.textContent = `正在載入 ${packName} (${fmtUptime(st.uptime_s)})...`;
+          sub.textContent = `載入 ${packName} (${fmtUptime(st.uptime_s)})...`;
         } else {
           sub.textContent = isMac ? "待命中 · 記憶體已釋放" : "待命中 · VRAM 已釋放";
         }
 
         document.getElementById("badgeVer").textContent = `v0.2.24 (${engVer}) · ${packName}`;
         document.getElementById("mobileVer").textContent = `v0.2.24 · ${packName}`;
+        document.getElementById("kpiVerTag").textContent = engVer;
         document.getElementById("heroArchBadge").textContent = (st.hardware && st.hardware.gpu_arch) || (isMac ? "METAL 4" : "HIP");
-        document.getElementById("heroEngineBadge").textContent = `STRATA ${engVer}`;
 
-        /* Rail HUD Telemetry */
         const cpu = Number(st.hardware.cpu_pct || 0);
         const ramPct = Number(st.hardware.ram_pct || 0);
-        document.getElementById("hudCpuVal").textContent = `${cpu}%`;
+        document.getElementById("hudCpuVal").textContent = `${Math.round(cpu)}%`;
         document.getElementById("hudCpuBar").style.inlineSize = `${Math.min(100, cpu)}%`;
-        document.getElementById("hudRamVal").textContent = `${st.hardware.ram_used_gb} / ${st.hardware.ram_total_gb} GB`;
+        document.getElementById("hudRamVal").textContent = `${st.hardware.ram_used_gb}/${st.hardware.ram_total_gb}G`;
         document.getElementById("hudRamBar").style.inlineSize = `${Math.min(100, ramPct)}%`;
-        document.getElementById("hudDisk").textContent = `磁碟剩餘 ${st.hardware.disk_free_gb} GB`;
+        document.getElementById("hudDisk").textContent = `磁碟 ${st.hardware.disk_free_gb} GB`;
 
-        /* One-time platform initialization */
         if (!state.platformInit && st.platform) {
           state.platformInit = true;
           state.pack = packName;
@@ -2841,29 +2628,20 @@ print(resp.choices[0].message.content)`;
           document.getElementById("inpPort").value = st.port || 8081;
 
           document.title = `Strata Studio · ${gpuName}`;
-          document.getElementById("heroTitle").textContent = `Inkling 2 Mini · ${gpuName}`;
-          document.getElementById("heroSubtitle").textContent = isMac
-            ? `${st.hardware.memory_label} · Metal 4 MPP 神經加速器專屬調校工作站，支援原生 fp16 與最高 180K 超長上下文。`
-            : `${st.hardware.memory_label} · AMD HIP 專屬調校工作站，支援 fp8 KV、--vram-experts-gb 8.5 全層駐留與 64K 滿速運行。`;
+          document.getElementById("heroTitle").textContent = `引擎與顯存調校 · ${gpuName}`;
+          document.getElementById("heroSubtitle").textContent = `${st.hardware.memory_label} · 左側操控參數配置，右側即時觀測記憶體配額與實測表現。`;
 
           if (isMac) {
-            document.getElementById("fastSpeedBadge").textContent = "32.1–32.9 tok/s";
-            document.getElementById("fastMeta").textContent = "--kv fp16 --draft off --chunk 1024 · 溫度 1.0";
-            document.getElementById("dsparkSpeedBadge").textContent = "35.3–42.5 tok/s";
-            document.getElementById("dsparkMeta").textContent = "--kv fp16 --draft dspark --draft-adapt · 溫度 0.2";
+            document.getElementById("fastSpeedBadge").textContent = "32.1–32.9 t/s";
+            document.getElementById("dsparkSpeedBadge").textContent = "35.3–42.5 t/s";
             PRESETS.zh = "請用繁體中文詳細說明 Apple Silicon 統一記憶體與 Metal 4 神經加速器如何讓 26B MoE 模型順暢跑在 24 GB Mac 上，約 150 字。";
             const pInput = document.getElementById("promptInput");
             if (pInput && pInput.value.includes("12 GB 顯卡")) pInput.value = PRESETS.zh;
-          } else {
-            document.getElementById("fastMeta").textContent = "--kv fp8 --vram-experts-gb 8.5 --draft off · 溫度 1.0";
-            document.getElementById("dsparkMeta").textContent = "--kv fp8 --vram-experts-gb 8.5 --draft dspark --draft-adapt · 溫度 0.2";
           }
           renderBenchmarks(isMac, gpuName);
         }
 
-        if (st.state !== "stopped") {
-          state.pack = packName;
-        }
+        if (st.state !== "stopped") state.pack = packName;
         renderTuningStudio(false);
 
         document.getElementById("btnStart").disabled = (st.state !== "stopped");
@@ -2874,15 +2652,14 @@ print(resp.choices[0].message.content)`;
         updateEndpointLabels(st.port, st.files && st.files.model_key);
         if (st.gateway) updateGatewayUI(st.gateway);
 
-        /* Conflict Warnings */
         const wStack = document.getElementById("warningStack");
         wStack.innerHTML = "";
         (st.warnings || []).forEach(w => {
           const div = document.createElement("div");
-          div.className = "banner banner-warn";
+          div.className = "banner";
           div.innerHTML =
             `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>` +
-            `<div><strong>${escHtml(w.title)}</strong> ${escHtml(w.detail)}</div>`;
+            `<span><strong>${escHtml(w.title)}</strong> ${escHtml(w.detail)}</span>`;
           wStack.appendChild(div);
         });
       } catch (e) {}
@@ -2924,7 +2701,7 @@ print(resp.choices[0].message.content)`;
       }
     }
 
-    /* Cross-platform Open Chat UI (Safari on macOS, direct browser window.open on Windows/Linux) */
+    /* Cross-platform Open Chat UI (macOS Safari + Windows direct window.open) */
     async function openChatUI() {
       const isMac = !!(state.status && state.status.platform && state.status.platform.is_mac);
       const chatUrl = (state.status && state.status.endpoints && state.status.endpoints.chat_ui)
@@ -2934,25 +2711,19 @@ print(resp.choices[0].message.content)`;
         try {
           const r = await apiFetch("/api/open_chat", { method: "POST" });
           const res = await r.json();
-          if (res && res.ok) {
-            showToast("已在 Safari 開啟 Strata 對話介面");
-            return;
-          }
+          if (res && res.ok) { showToast("已在 Safari 開啟 Strata 對話介面"); return; }
         } catch (e) {}
         window.open(chatUrl, "_blank", "noopener,noreferrer");
         return;
       }
 
       const win = window.open(chatUrl, "_blank", "noopener,noreferrer");
-      if (win) {
-        showToast("已在新分頁開啟 Strata 對話介面");
-        return;
-      }
+      if (win) { showToast("已在新分頁開啟 Strata 對話介面"); return; }
       try {
         await apiFetch("/api/open_chat", { method: "POST" });
         showToast("已要求系統瀏覽器開啟 Strata 對話介面");
       } catch (e) {
-        showToast("無法自動開啟視窗，請在瀏覽器開啟 " + chatUrl);
+        showToast("無法自動開啟視窗，請開啟 " + chatUrl);
       }
     }
 
@@ -2962,10 +2733,7 @@ print(resp.choices[0].message.content)`;
 
     function openShutdownDialog() {
       const running = state.status && state.status.state !== "stopped";
-      if (!running) {
-        confirmShutdown(false);
-        return;
-      }
+      if (!running) { confirmShutdown(false); return; }
       const isMac = !!(state.status && state.status.platform && state.status.platform.is_mac);
       document.getElementById("shutdownDialogDesc").textContent =
         `模型目前仍在背景運行中。可選擇停止模型以釋放${isMac ? "統一記憶體" : " GPU 顯存"}，或僅關閉控制台視窗保留背景服務。`;
@@ -3051,13 +2819,8 @@ print(resp.choices[0].message.content)`;
             const line = part.trim();
             if (!line.startsWith("data:")) continue;
             const ev = JSON.parse(line.slice(5).trim());
-            if (ev.error) {
-              ansOut.insertAdjacentText("beforeend", "\n\n錯誤：" + ev.error);
-              scheduleScroll(stage);
-            }
-            if (ev.ttft_s !== undefined) {
-              document.getElementById("stTtft").textContent = ev.ttft_s + " s";
-            }
+            if (ev.error) { ansOut.insertAdjacentText("beforeend", "\n\n錯誤：" + ev.error); scheduleScroll(stage); }
+            if (ev.ttft_s !== undefined) document.getElementById("stTtft").textContent = ev.ttft_s + " s";
             if (ev.reasoning_delta) {
               if (!started) { ansOut.textContent = ""; started = true; }
               thinkWrap.hidden = false;
@@ -3086,22 +2849,22 @@ print(resp.choices[0].message.content)`;
       }
     }
 
-    /* Terminal Logs with instant keyword filter */
     function setLogKind(kind) {
       state.logKind = kind;
       document.getElementById("logBtnEngine").classList.toggle("btn-primary", kind === "engine");
       document.getElementById("logBtnServer").classList.toggle("btn-primary", kind === "server");
+      document.getElementById("kpiLogKind").textContent = kind === "engine" ? "引擎日誌" : "伺服器日誌";
       refreshLogs();
     }
 
     function renderFilteredLogs() {
       const q = (document.getElementById("logFilter").value || "").trim().toLowerCase();
       const box = document.getElementById("logBox");
-      if (!q) {
-        box.textContent = state.rawLogText;
-      } else {
-        box.textContent = state.rawLogText.split("\n").filter(l => l.toLowerCase().includes(q)).join("\n") || "（無符合關鍵字的日誌行）";
-      }
+      const allLines = state.rawLogText ? state.rawLogText.split("\n") : [];
+      const shown = q ? allLines.filter(l => l.toLowerCase().includes(q)) : allLines;
+      box.textContent = shown.length ? shown.join("\n") : "（無符合關鍵字的日誌行）";
+      document.getElementById("kpiLogLines").textContent = `${shown.length} 行`;
+      document.getElementById("kpiLogFilterHint").textContent = q ? `關鍵字「${q}」` : "未套用篩選";
       box.scrollTop = box.scrollHeight;
     }
 
@@ -3131,16 +2894,29 @@ print(resp.choices[0].message.content)`;
       }
     }
 
-    /* Gateway Control & Traffic Monitor */
     function updateGatewayUI(gw) {
       const badge = document.getElementById("gwNavBadge");
       badge.textContent = gw.running ? `:${gw.port}` : "OFF";
       badge.classList.toggle("live", !!gw.running);
 
+      /* Update Page 3 Gateway KPI Ribbon */
+      const gwSt = document.getElementById("kpiGwState");
+      gwSt.textContent = gw.running ? `ON :${gw.port}` : "OFF";
+      gwSt.style.color = gw.running ? "var(--success)" : "var(--ink-secondary)";
+      document.getElementById("kpiGwBind").textContent = gw.host || "127.0.0.1";
+      document.getElementById("kpiGwSub").textContent = gw.lan_enabled ? "區網 / Tailscale 可連" : "僅限本機 loopback";
+      document.getElementById("kpiGwReqTotal").textContent = String(gw.total_requests || 0);
+      document.getElementById("kpiGwActive").textContent = `執行中 ${gw.active_requests || 0}`;
+      const eff = gw.default_reasoning_effort || "none";
+      document.getElementById("kpiGwThink").textContent = eff;
+      document.getElementById("kpiGwThinkMode").textContent = gw.force_reasoning_effort ? "強制覆蓋外部請求" : "尊重客戶端參數";
+      document.getElementById("kpiGwWake").textContent = gw.auto_wake ? "JIT ON" : "JIT OFF";
+      document.getElementById("kpiGwKeyState").textContent = gw.api_key_set ? "API Key 已保護" : "免驗證模式";
+      document.getElementById("kpiGuideGwPort").textContent = `:${gw.port || 11435}`;
+
       document.getElementById("btnGwStart").disabled = gw.running;
       document.getElementById("btnGwStop").disabled = !gw.running;
-      document.getElementById("gwStatsHint").textContent =
-        `總請求 ${gw.total_requests} · 執行中 ${gw.active_requests}` + (gw.running ? ` · 閒置 ${Math.round(gw.idle_s)}s` : "");
+      document.getElementById("gwStatsHint").textContent = gw.running ? `閒置 ${Math.round(gw.idle_s)}s` : "未開啟";
 
       document.getElementById("gwEpOpenAI").textContent = gw.endpoints.openai;
       document.getElementById("gwEpOllama").textContent = gw.endpoints.ollama;
@@ -3151,7 +2927,7 @@ print(resp.choices[0].message.content)`;
       if (gw.lan_enabled && gw.lan_bases && gw.lan_bases.length > 0) {
         lanBox.style.display = "block";
         document.getElementById("gwLanList").innerHTML = gw.lan_bases
-          .map(u => `<div>OpenAI: <code>${escHtml(u)}/v1</code> | Ollama / Anthropic: <code>${escHtml(u)}</code></div>`).join("");
+          .map(u => `<div>OpenAI: <code>${escHtml(u)}/v1</code> | Ollama/Claude: <code>${escHtml(u)}</code></div>`).join("");
       } else {
         lanBox.style.display = "none";
       }
@@ -3163,10 +2939,10 @@ print(resp.choices[0].message.content)`;
         if (hostSel.dataset.sig !== ipSig) {
           const prevSel = state.gwFormInit ? hostSel.value : (gw.host || "127.0.0.1");
           hostSel.dataset.sig = ipSig;
-          const opts = [`<option value="127.0.0.1">僅本機（127.0.0.1 · 最安全）</option>`];
+          const opts = [`<option value="127.0.0.1">僅本機（127.0.0.1）</option>`];
           gw.lan_ips.forEach(ip => {
             const isTs = ip.startsWith("100.");
-            opts.push(`<option value="${escHtml(ip)}">${escHtml(isTs ? `僅限 Tailscale（${ip}）` : `僅限單一網卡（${ip}）`)}</option>`);
+            opts.push(`<option value="${escHtml(ip)}">${escHtml(isTs ? `僅 Tailscale（${ip}）` : `單一網卡（${ip}）`)}</option>`);
           });
           opts.push(`<option value="0.0.0.0">開放區網與 Tailscale（0.0.0.0）</option>`);
           hostSel.innerHTML = opts.join("");
@@ -3181,7 +2957,6 @@ print(resp.choices[0].message.content)`;
         document.getElementById("gwIdle").value = String(gw.idle_unload_min || 0);
         document.getElementById("gwAutoWake").checked = !!gw.auto_wake;
         document.getElementById("gwApiKey").value = gw.api_key || "";
-        const eff = gw.default_reasoning_effort || "none";
         document.getElementById("gwThinkingLevel").value = eff === "max" ? "xhigh" : eff;
         document.getElementById("gwForceThinking").checked = !!gw.force_reasoning_effort;
       }
@@ -3213,8 +2988,8 @@ print(resp.choices[0].message.content)`;
         body: JSON.stringify({ default_reasoning_effort: level, force_reasoning_effort: force })
       });
       const res = await r.json();
-      if (!res.ok) showToast("套用思考等級失敗：" + res.error);
-      else showToast(`已即時套用閘道 Thinking Level：${level}${force ? "（強制覆蓋）" : ""}`);
+      if (!res.ok) showToast("套用失敗：" + res.error);
+      else showToast(`已即時套用 Thinking Level：${level}${force ? "（強制）" : ""}`);
       await refreshStatus();
     }
 
@@ -3253,7 +3028,7 @@ print(resp.choices[0].message.content)`;
         }
       }
       document.getElementById("gwApiKey").value = key;
-      showToast("已產生 32 碼安全隨機 API Key，請點擊「套用設定」儲存");
+      showToast("已產生 32 碼隨機 API Key，請點「套用設定」儲存");
     }
 
     async function refreshGatewayRequests() {
@@ -3263,36 +3038,30 @@ print(resp.choices[0].message.content)`;
         const body = document.getElementById("gwReqBody");
         const list = data.requests || [];
         if (!list.length) {
-          body.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--ink-muted); padding:24px;">尚無外部 Agent 請求紀錄</td></tr>`;
+          body.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--ink-muted); padding:20px;">尚無外部 Agent 請求紀錄</td></tr>`;
           return;
         }
-        const srcMap = { client: "Client", default: "預設", force: "強制", server: "" };
         body.innerHTML = list.map(item => {
           const pLow = (item.protocol || "").toLowerCase();
           const cls = pLow.includes("ollama") ? "ollama" : pLow.includes("anthropic") ? "anthropic" : pLow.includes("system") ? "system" : "";
-          const wakeTag = item.auto_woke ? ` <span style="color:var(--warning);font-size:0.7rem;">[喚醒]</span>` : "";
           const stNum = Number(item.status) || 0;
           const stCol = stNum >= 200 && stNum < 300 ? "var(--success)" : "var(--danger)";
           const thVal = String(item.thinking || "—");
-          const thSrc = srcMap[item.thinking_source || ""] || "";
           const thCol = thVal === "none" || thVal === "—" ? "var(--ink-muted)" : "var(--violet)";
-          const thHtml = `<span style="color:${thCol};font-weight:600;">${escHtml(thVal)}</span>${thSrc ? ` <span style="color:var(--ink-muted);font-size:0.7rem;">(${escHtml(thSrc)})</span>` : ""}`;
           return `<tr>
             <td data-label="時間">${escHtml(item.time)}</td>
-            <td data-label="協定"><span class="proto-badge ${cls}">${escHtml(item.protocol)}</span>${wakeTag}</td>
+            <td data-label="協定"><span class="proto-badge ${cls}">${escHtml(item.protocol)}</span></td>
             <td data-label="端點"><code>${escHtml(item.path)}</code></td>
-            <td data-label="來源">${escHtml(item.client)}</td>
-            <td data-label="思考等級">${thHtml}</td>
+            <td data-label="思考"><span style="color:${thCol};font-weight:600;">${escHtml(thVal)}</span></td>
             <td data-label="狀態" style="color:${stCol};font-weight:700;">${escHtml(stNum)}</td>
-            <td data-label="Tokens">${escHtml(item.prompt_tok)} / ${escHtml(item.gen_tok)}</td>
-            <td data-label="出字速度" style="color:var(--accent);font-weight:700;">${item.tps ? escHtml(item.tps) + " t/s" : "—"}</td>
+            <td data-label="Tokens">${escHtml(item.prompt_tok)}/${escHtml(item.gen_tok)}</td>
+            <td data-label="速度" style="color:var(--accent);font-weight:700;">${item.tps ? escHtml(item.tps) + " t/s" : "—"}</td>
             <td data-label="耗時">${escHtml(item.elapsed_s)}s</td>
           </tr>`;
         }).join("");
       } catch (e) {}
     }
 
-    /* Boot & visibility-aware polling */
     initThemeUI();
     refreshStatus();
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 2000);
