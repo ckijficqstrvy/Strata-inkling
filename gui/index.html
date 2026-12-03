@@ -846,6 +846,8 @@
           </div>
         </div>
 
+        <div id="machineLockBanner" style="display:none; padding:10px 14px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.28); margin-bottom:14px; font-size:12.6px; color:#bae6fd; line-height:1.55;"></div>
+
         <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
           <div class="field">
             <label for="selPack">模型量化包（Model Pack）</label>
@@ -860,11 +862,16 @@
             <label for="selContext">最大上下文長度（Context）</label>
             <select id="selContext" onchange="onContextChange()">
               <option value="8192">8K（8,192 tokens · 超省記憶體）</option>
-              <option value="16384">16K（16,384 tokens · 24 GB 黃金甜區）</option>
+              <option value="16384">16K（16,384 tokens · 輕量省記憶體）</option>
               <option value="32768" selected>32K（32,768 tokens · 推薦預設）</option>
-              <option value="65536">64K（65,536 tokens · 長文件專用，12 GB 顯卡自動配 fp8）</option>
+              <option value="65536">64K（65,536 tokens · 長文件 / 12 GB 顯卡滿速上限）</option>
+              <option value="131072">128K（131,072 tokens · 超長文 / 大型專案，Mac M5 SQ-10 ~15.1 GiB）</option>
+              <option value="184320">180K（184,320 tokens · 24 GB Mac SQ-10 Metal 極限 ~16.4 GiB）</option>
+              <option value="262144">256K（262,144 tokens · 需 ≥32 GB 統一記憶體 / 24 GB+ 顯卡）</option>
+              <option value="524288">512K（524,288 tokens · 需 ≥48 GB 統一記憶體）</option>
+              <option value="1048576">1M（1,048,576 tokens · 模型原生上限，需 ≥64 GB 統一記憶體）</option>
             </select>
-            <div id="ctxHint" class="field-hint">KV 快取採彈性動態配置，32K 即可穩定 100% 駐留顯存。</div>
+            <div id="ctxHint" class="field-hint">已依本機記憶體上限自動解鎖可用長度，超出硬體負荷的選項將自動鎖定。</div>
           </div>
           <div class="field">
             <label for="selKv">KV 快取量化格式</label>
@@ -1280,17 +1287,140 @@ print(resp.choices[0].message.content)</pre>
       return fetch(url, { ...opts, headers });
     }
 
-    function onContextChange() {
-      const ctx = parseInt(document.getElementById("selContext").value, 10) || 32768;
-      const hw = currentStatus && currentStatus.hardware;
-      if (hw && !hw.unified_memory && (hw.gpu_vram_gb || 12) <= 12 && ctx >= 65536) {
-        const kvEl = document.getElementById("selKv");
-        const targetKv = (hw.backend === "hip") ? "fp8" : "k8v4";
-        if (kvEl && kvEl.value !== targetKv) {
-          kvEl.value = targetKv;
-          showToast(`12 GB 顯卡選擇 64K 上下文，已自動配對 ${targetKv} 避免 VRAM 溢出掉速`);
+    const CTX_BASE_LABELS = {
+      8192: "8K（8,192 tokens · 超省記憶體）",
+      16384: "16K（16,384 tokens · 輕量省記憶體）",
+      32768: "32K（32,768 tokens · 推薦預設）",
+      65536: "64K（65,536 tokens · 長文件 / 12 GB 滿速上限）",
+      131072: "128K（131,072 tokens · 超長文 / 大型專案）",
+      184320: "180K（184,320 tokens · 24 GB Mac SQ-10 極限）",
+      262144: "256K（262,144 tokens · 需 ≥32 GB 記憶體）",
+      524288: "512K（524,288 tokens · 需 ≥48 GB 記憶體）",
+      1048576: "1M（1,048,576 tokens · 需 ≥64 GB 記憶體）"
+    };
+    const KV_BASE_LABELS = {
+      fp8: "fp8（8-bit 浮點 · AMD HIP / NVIDIA 0.1.72 預設推薦）",
+      fp16: "fp16（原生半精度 · Apple Silicon M1–M5 最快推薦）",
+      k8v8: "k8v8（僅限 NVIDIA CUDA / CPU）",
+      k8v4: "k8v4（僅限 NVIDIA CUDA / CPU 超長上下文）"
+    };
+    const CHUNK_BASE_LABELS = {
+      256: "256（極省記憶體）",
+      512: "512（Windows 12 GB 預設 · 引擎標準）",
+      1024: "1024（Apple M5 實測 +7–15% 加速）"
+    };
+
+    function fmtCtxK(n) {
+      return n >= 1048576 ? "1M" : `${Math.round(n / 1024)}K`;
+    }
+
+    function applyMachineLocks(st, showFeedback = false) {
+      if (!st || !st.capabilities) return;
+      const caps = st.capabilities;
+      const hw = st.hardware || {};
+      const plat = st.platform || {};
+      const packSel = document.getElementById("selPack");
+      const ctxSel = document.getElementById("selContext");
+      const kvSel = document.getElementById("selKv");
+      const chunkSel = document.getElementById("selChunk");
+      const curPack = (packSel && packSel.value) || (st.files && st.files.model_pack) || "SQ-10";
+      const packCap = (caps.pack_limits && caps.pack_limits[curPack]) || { supported: true, max_context: 65536, reason: "" };
+      const maxCtx = packCap.max_context || 65536;
+      const adjusted = [];
+
+      // 1. Lock context options above machine + pack ceiling
+      if (ctxSel) {
+        [...ctxSel.options].forEach(opt => {
+          const val = parseInt(opt.value, 10);
+          const locked = val > maxCtx;
+          opt.disabled = locked;
+          const base = CTX_BASE_LABELS[val] || opt.textContent;
+          opt.textContent = locked ? `🔒 ${fmtCtxK(val)}（已鎖定 · 超出本機 ${curPack} ${caps.vram_limit_label}）` : base;
+        });
+        const curCtxVal = parseInt(ctxSel.value, 10) || 32768;
+        if (curCtxVal > maxCtx) {
+          ctxSel.value = String(maxCtx);
+          adjusted.push(`上下文已自動調回本機 ${curPack} 上限 ${fmtCtxK(maxCtx)}`);
         }
       }
+
+      const activeCtx = (ctxSel && parseInt(ctxSel.value, 10)) || 32768;
+
+      // 2. Lock KV options unsupported by backend or unsafe at 64K on 12 GB GPU
+      if (kvSel) {
+        const allowedKv = new Set(caps.allowed_kv || ["fp8", "fp16"]);
+        const lockedReasons = { ...(caps.locked_kv || {}) };
+        if (!plat.is_mac && (hw.gpu_vram_gb || 12) <= 12 && activeCtx >= 65536) {
+          if (plat.backend === "hip") {
+            allowedKv.delete("fp16");
+            lockedReasons.fp16 = "12 GB 顯卡 64K 需用 fp8 防爆顯存";
+          } else {
+            allowedKv.delete("fp16");
+            allowedKv.delete("fp8");
+            allowedKv.delete("k8v8");
+            lockedReasons.fp16 = "12 GB 顯卡 64K 需用 k8v4";
+            lockedReasons.fp8 = "12 GB 顯卡 64K 需用 k8v4";
+            lockedReasons.k8v8 = "12 GB 顯卡 64K 需用 k8v4";
+          }
+        }
+        [...kvSel.options].forEach(opt => {
+          const v = opt.value;
+          const locked = !allowedKv.has(v);
+          opt.disabled = locked;
+          const base = KV_BASE_LABELS[v] || v;
+          opt.textContent = locked ? `🔒 ${v}（已鎖定 · ${lockedReasons[v] || "本機不支援"}）` : base;
+        });
+        if (!allowedKv.has(kvSel.value)) {
+          const fallback = (allowedKv.has(plat.default_kv) ? plat.default_kv : [...allowedKv][0]) || "fp8";
+          kvSel.value = fallback;
+          adjusted.push(`KV 已自動切換為 ${fallback}`);
+        }
+      }
+
+      // 3. Lock Chunk options unsupported on 12 GB discrete GPU
+      if (chunkSel) {
+        const allowedChunks = new Set((caps.allowed_chunks || [256, 512]).map(String));
+        const lockedChunks = caps.locked_chunks || {};
+        [...chunkSel.options].forEach(opt => {
+          const v = opt.value;
+          const locked = !allowedChunks.has(v);
+          opt.disabled = locked;
+          const base = CHUNK_BASE_LABELS[v] || v;
+          opt.textContent = locked ? `🔒 ${v}（已鎖定 · ${lockedChunks[v] || "本機鎖定"}）` : base;
+        });
+        if (!allowedChunks.has(chunkSel.value)) {
+          const fallback = String(plat.default_chunk || 512);
+          chunkSel.value = allowedChunks.has(fallback) ? fallback : [...allowedChunks][0];
+          adjusted.push(`Chunk 已自動切換為 ${chunkSel.value}`);
+        }
+      }
+
+      // 4. Update machine auto-lock banner
+      const banner = document.getElementById("machineLockBanner");
+      if (banner) {
+        const lockedItems = [];
+        Object.keys(caps.locked_kv || {}).forEach(k => lockedItems.push(k));
+        Object.keys(caps.locked_chunks || {}).forEach(c => lockedItems.push(`chunk ${c}`));
+        Object.entries(caps.pack_limits || {}).forEach(([pk, info]) => {
+          if (!info.supported) lockedItems.push(pk);
+        });
+        const nextLockedCtx = (caps.context_options || []).find(c => c > maxCtx);
+        if (nextLockedCtx) lockedItems.push(`${fmtCtxK(nextLockedCtx)}+ 上下文`);
+        const hostTag = plat.is_mac ? "macOS Apple Silicon" : `${plat.os || "Windows"} (${(plat.backend || "hip").toUpperCase()})`;
+        banner.style.display = "block";
+        banner.innerHTML =
+          `🖥️ <strong>本機偵測：${escHtml(hw.gpu_name || hostTag)}（${escHtml(hw.memory_label || "")}）</strong> — ` +
+          `目前 <code>${escHtml(curPack)}</code> 已自動解鎖最高 <strong>${fmtCtxK(maxCtx)}</strong> 上下文` +
+          (lockedItems.length ? `，並自動鎖定不相容或超出硬體上限項目：<code>${escHtml(lockedItems.join(" / "))}</code>。` : "。");
+      }
+
+      if (showFeedback && adjusted.length > 0) {
+        showToast("已依本機硬體自動調整：" + adjusted.join("；"));
+      }
+    }
+
+    function onContextChange() {
+      applyMachineLocks(currentStatus, true);
     }
 
     const PRESETS = {
@@ -1339,6 +1469,7 @@ print(resp.choices[0].message.content)</pre>
       if (isMac) {
         updateMacMetricsForPack(p);
       }
+      applyMachineLocks(currentStatus, true);
     }
 
     function updateMacMetricsForPack(packName) {
@@ -1360,8 +1491,8 @@ print(resp.choices[0].message.content)</pre>
           <li><strong>為何選 <code>fp16</code> + <code>draft off</code></strong>：Strata 0.1.72 原生 Metal 半精度 KV 避開軟體 FP8 轉換開銷，日常繁中可達 <strong>27.3 tok/s</strong>。</li>
           <li><strong>極速零拷貝載入</strong>：約 0.8 秒完成載入（<code>TotalAlloc 15.70 GiB</code>，穩居 Metal 上限內）。</li>`;
       document.getElementById("ctxHint").textContent = is10
-        ? "24 GB 統一記憶體跑 SQ-10（0.1.72 + fp16 KV）：32K 總佔僅 ~12.09 GiB，可輕鬆同時多工開 App。"
-        : "24 GB 統一記憶體跑 SQ-15（0.1.72 + fp16 KV）：32K 總佔 ~15.70 GiB（建議關閉高耗 RAM 瀏覽器）。";
+        ? "24 GB 統一記憶體跑 SQ-10（0.1.72 + fp16 KV）：32K 僅佔 ~12.1 GiB，128K 佔 ~15.1 GiB，最高可直上 180K（~16.4 GiB）。"
+        : "24 GB 統一記憶體跑 SQ-15（0.1.72 + fp16 KV）：32K 佔 ~15.7 GiB、64K 佔 ~16.7 GiB（128K+ 超出 Metal 上限已自動鎖定）。";
     }
 
     function updateEndpointLabels(port, modelKey) {
@@ -1440,17 +1571,27 @@ print(resp.choices[0].message.content)`;
         const packSel = document.getElementById("selPack");
         if (packSel && st.files && Array.isArray(st.files.installed_packs)) {
           const prevVal = packSel.value;
+          const packLimits = (st.capabilities && st.capabilities.pack_limits) || {};
           const descMap = {
-            "SQ-10": "極速省記憶體 · 32.1–32.9 tok/s · 12.1 GiB",
-            "SQ-15": "高精度 96.68% · 24.7–27.3 tok/s · 15.7 GiB",
+            "SQ-10": "極速省記憶體 · 10.47 GB",
+            "SQ-15": "高精度 96.68% · 14.35 GB",
             "SQ-20": "無損 100% · 19.37 GB"
           };
-          const sig = st.files.installed_packs.map(p => `${p.pack}:${p.installed ? 1 : 0}`).join(",");
+          const sig = st.files.installed_packs.map(p => {
+            const sup = !packLimits[p.pack] || packLimits[p.pack].supported !== false;
+            return `${p.pack}:${p.installed ? 1 : 0}:${sup ? 1 : 0}`;
+          }).join(",");
           if (packSel.dataset.sig !== sig) {
             packSel.dataset.sig = sig;
             packSel.innerHTML = st.files.installed_packs.map(p => {
-              const label = `${p.pack}（${p.size_gb} GB · ${descMap[p.pack] || p.match_pct}${p.installed ? "" : " · 未安裝"}）`;
-              return `<option value="${escHtml(p.pack)}" ${p.installed ? "" : "disabled"}>${escHtml(label)}</option>`;
+              const lim = packLimits[p.pack];
+              const supported = !lim || lim.supported !== false;
+              const disabled = !p.installed || !supported;
+              let suffix = "";
+              if (!supported) suffix = ` · 🔒 已鎖定（${lim.reason || "超出本機上限"}）`;
+              else if (!p.installed) suffix = " · 未安裝";
+              const label = `${!supported ? "🔒 " : ""}${p.pack}（${descMap[p.pack] || p.match_pct}${suffix}）`;
+              return `<option value="${escHtml(p.pack)}" ${disabled ? "disabled" : ""}>${escHtml(label)}</option>`;
             }).join("");
             if (prevVal && [...packSel.options].some(o => o.value === prevVal && !o.disabled)) {
               packSel.value = prevVal;
@@ -1460,7 +1601,7 @@ print(resp.choices[0].message.content)`;
           const pHint = document.getElementById("packHint");
           if (pHint) {
             pHint.textContent = st.state === "stopped"
-              ? "可自由切換已安裝的量化包（亦會同步為 Agent 閘道自動喚醒預設）。"
+              ? "可自由切換已安裝且符合本機記憶體上限的量化包（亦會同步為 Agent 閘道自動喚醒預設）。"
               : "模型運行中；若要切換量化包，請先點擊上方「停止並釋放記憶體」。";
           }
           if (st.state !== "stopped" && st.files.model_pack) {
@@ -1474,10 +1615,14 @@ print(resp.choices[0].message.content)`;
             packSel.value = st.files.model_pack;
           }
           selectMode(st.platform.recommended_mode || "fast");
+          if (st.context && [...document.getElementById("selContext").options].some(o => String(o.value) === String(st.context))) {
+            document.getElementById("selContext").value = String(st.context);
+          }
           document.getElementById("selKv").value = st.platform.default_kv || "fp8";
           if (st.platform.default_chunk) {
             document.getElementById("selChunk").value = String(st.platform.default_chunk);
           }
+          applyMachineLocks(st, false);
           if (st.platform.is_mac) {
             document.title = `Strata Inkling-2-Mini 控制台 · ${gpuName} Metal 4 調校版`;
             document.getElementById("btnStop").textContent = "■ 停止並釋放記憶體";

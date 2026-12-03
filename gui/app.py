@@ -155,6 +155,119 @@ def _get_gateway() -> AgentGatewayManager:
     return _GATEWAY_REF[0]
 
 
+ALLOWED_CONTEXTS = (8192, 16384, 32768, 65536, 131072, 184320, 262144, 524288, 1048576)
+
+_PACK_METAL_BASE_GIB = {
+    # Empirically measured on Strata 0.1.72 Metal 4 MPP (TotalAlloc - GlobalKV):
+    # SQ-10 @ 128K fp16 = 15.09 GiB -> base 11.09 GiB; SQ-15 @ 64K fp16 = 16.70 GiB -> base 14.70 GiB
+    "SQ-10": 11.09,
+    "SQ-15": 14.70,
+    "SQ-20": 19.40,
+}
+
+_PACK_VRAM_WEIGHT_GIB = {
+    "SQ-10": 9.75,
+    "SQ-15": 13.36,
+    "SQ-20": 18.04,
+}
+
+
+def _infer_discrete_vram_gb(gpu_name: str) -> int:
+    u = (gpu_name or "").upper()
+    if any(k in u for k in ("5090", "PRO 6000", "R9700")):
+        return 32
+    if any(k in u for k in ("4090", "3090", "7900 XTX", "PRO 5000")):
+        return 24
+    if "7900 XT" in u:
+        return 20
+    if any(k in u for k in ("5080", "5070 TI", "4080", "4070 TI SUPER", "7800 XT", "9070", "6800", "6900", "6950")):
+        return 16
+    return 12
+
+
+def _compute_hardware_capabilities(hw: dict) -> dict:
+    """Compute machine-specific unlocked/locked tuning limits shared by GUI and backend."""
+    is_mac = bool(hw.get("is_mac"))
+    backend = str(hw.get("backend") or "hip").lower()
+    vram_gb = int(hw.get("gpu_vram_gb") or 12)
+    workset_gib = float(hw.get("metal_workset_gib") or round(vram_gb * 0.74, 2)) if is_mac else float(vram_gb)
+
+    if backend == "metal":
+        allowed_kv = ["fp16", "fp8"]
+        locked_kv = {"k8v8": "Metal 後端不支援", "k8v4": "Metal 後端不支援"}
+    elif backend == "hip":
+        allowed_kv = ["fp8", "fp16"]
+        locked_kv = {"k8v8": "HIP 0.1.72 不支援", "k8v4": "HIP 0.1.72 不支援"}
+    else:
+        allowed_kv = ["fp8", "fp16", "k8v8", "k8v4"]
+        locked_kv = {}
+
+    if not is_mac and vram_gb <= 12:
+        allowed_chunks = [256, 512]
+        locked_chunks = {"1024": "12 GB 顯卡鎖定（避免額外 340 MiB 緩衝）"}
+    else:
+        allowed_chunks = [256, 512, 1024]
+        locked_chunks = {}
+
+    pack_limits: dict[str, dict] = {}
+    for pack_name in ("SQ-10", "SQ-15", "SQ-20"):
+        if is_mac:
+            base_gib = _PACK_METAL_BASE_GIB[pack_name]
+            # Strata 0.1.72 Metal budgets KV against recommendedMaxWorkingSetSize at ~1.0 GiB / 32K
+            # with ~0.85 GiB internal reserve (verified: 24 GB M5 17.76 GiB -> SQ-10 max ~188K, SQ-15 max ~70K).
+            avail_kv = workset_gib - base_gib - 0.85
+            if avail_kv < 0.25:
+                pack_limits[pack_name] = {
+                    "supported": False,
+                    "max_context": 0,
+                    "reason": f"需 ≥{round(base_gib + 1.1, 1)} GiB Metal 上限（本機 {workset_gib:.1f} GiB）",
+                }
+            else:
+                raw_max = int(avail_kv * 32768)
+                valid = [c for c in ALLOWED_CONTEXTS if c <= raw_max]
+                max_ctx = valid[-1] if valid else 8192
+                pack_limits[pack_name] = {
+                    "supported": True,
+                    "max_context": max_ctx,
+                    "reason": "",
+                }
+        else:
+            w_gib = _PACK_VRAM_WEIGHT_GIB[pack_name]
+            if vram_gb <= 12:
+                if pack_name == "SQ-10":
+                    pack_limits[pack_name] = {"supported": True, "max_context": 65536, "reason": ""}
+                else:
+                    pack_limits[pack_name] = {
+                        "supported": False,
+                        "max_context": 0,
+                        "reason": f"超出本機 {vram_gb} GB VRAM 上限",
+                    }
+            else:
+                avail_kv = float(vram_gb) - w_gib - 1.1
+                if avail_kv < 0.25:
+                    pack_limits[pack_name] = {
+                        "supported": False,
+                        "max_context": 0,
+                        "reason": f"超出本機 {vram_gb} GB VRAM 上限",
+                    }
+                else:
+                    # fp8 KV = 0.5 GiB per 32K tokens
+                    raw_max = int((avail_kv / 0.5) * 32768)
+                    valid = [c for c in ALLOWED_CONTEXTS if c <= raw_max]
+                    max_ctx = valid[-1] if valid else 8192
+                    pack_limits[pack_name] = {"supported": True, "max_context": max_ctx, "reason": ""}
+
+    return {
+        "allowed_kv": allowed_kv,
+        "locked_kv": locked_kv,
+        "allowed_chunks": allowed_chunks,
+        "locked_chunks": locked_chunks,
+        "context_options": list(ALLOWED_CONTEXTS),
+        "pack_limits": pack_limits,
+        "vram_limit_label": f"Metal {workset_gib:.1f} GiB 上限" if is_mac else f"{vram_gb} GB VRAM 上限",
+    }
+
+
 def _detect_hardware_static() -> dict:
     global _HW_CACHE
     if _HW_CACHE is not None:
@@ -214,6 +327,7 @@ def _detect_hardware_static() -> dict:
                 )
                 if r.returncode == 0 and r.stdout.strip():
                     gpu_name = r.stdout.strip()
+                    vram_gb = _infer_discrete_vram_gb(gpu_name)
                     if any(k in gpu_name.upper() for k in ("NVIDIA", "RTX", "GTX")):
                         backend = "cuda"
                         gpu_arch = "NVIDIA CUDA"
@@ -235,6 +349,7 @@ def _detect_hardware_static() -> dict:
             "default_kv": "fp8",
             "default_chunk": 512,
         }
+    _HW_CACHE["capabilities"] = _compute_hardware_capabilities(_HW_CACHE)
     return _HW_CACHE
 
 
@@ -652,6 +767,7 @@ def get_status(force: bool = False) -> dict:
             "is_high_bw_mac": hw.get("is_high_bw_mac", False),
             "metal_workset_gib": hw.get("metal_workset_gib"),
         },
+        "capabilities": hw["capabilities"],
         "endpoints": {
             "chat_ui": f"http://127.0.0.1:{port}",
             "openai_base": f"http://127.0.0.1:{port}/v1",
@@ -729,8 +845,12 @@ def start_model(params: dict) -> dict:
             return {"ok": True, "already_running": True, "status": get_status()}
 
         hw = _detect_hardware_static()
+        caps = hw["capabilities"]
         req_pack = str(params.get("pack") or "").upper().strip() or None
         mdl = detect_installed_model(preferred_pack=req_pack)
+        pack_cap = caps["pack_limits"].get(mdl["pack"], {"supported": True, "max_context": 65536, "reason": ""})
+        if not pack_cap.get("supported", True):
+            return {"ok": False, "error": f"本機不支援 {mdl['pack']}（{pack_cap.get('reason') or '超出記憶體上限'}）"}
 
         mode = str(params.get("mode") or hw["recommended_mode"]).lower()
         if mode not in ("fast", "dspark"):
@@ -739,7 +859,7 @@ def start_model(params: dict) -> dict:
             context = int(params.get("context") or 32768)
         except (TypeError, ValueError):
             context = 32768
-        if context not in (8192, 16384, 32768, 65536, 131072):
+        if context not in ALLOWED_CONTEXTS:
             context = 32768
         kv = str(params.get("kv") or hw["default_kv"]).lower()
         if kv not in ("k8v8", "k8v4", "fp8", "fp16"):
@@ -751,23 +871,26 @@ def start_model(params: dict) -> dict:
         if chunk not in (256, 512, 1024):
             chunk = int(hw.get("default_chunk", 512))
         tuning_notes: list[str] = []
-        if hw["backend"] == "hip" and kv in ("k8v8", "k8v4"):
-            # Strata 0.1.72 HIP backend explicitly rejects k8v4/k8v8 and supports fp8 or fp16 only.
-            kv = "fp8"
-            tuning_notes.append("Strata 0.1.72 HIP 後端已停用 k8v8/k8v4，自動切換為 fp8 KV 快取")
+        max_ctx = int(pack_cap.get("max_context") or 65536)
+        if context > max_ctx:
+            context = max_ctx
+            tuning_notes.append(f"上下文已依本機 {caps['vram_limit_label']} 自動調整為 {max_ctx // 1024}K")
+        if kv not in caps["allowed_kv"]:
+            old_kv = kv
+            kv = hw["default_kv"]
+            reason = caps["locked_kv"].get(old_kv, "目前後端不支援")
+            tuning_notes.append(f"KV 格式 {old_kv}（{reason}），已自動切換為 {kv}")
+        if chunk not in caps["allowed_chunks"]:
+            chunk = max(caps["allowed_chunks"])
+            tuning_notes.append(f"chunk 已自動調整為 {chunk}（{caps['vram_limit_label']} 保護）")
         if not IS_MAC and int(hw.get("gpu_vram_gb") or 12) <= 12:
-            # 12 GB discrete GPUs: chunk=1024 adds ~340 MiB scratch and FP16 KV at 64K+ risks
-            # spilling into WDDM shared memory. Keep everything 100% in VRAM.
-            if chunk > 512:
-                chunk = 512
-                tuning_notes.append("chunk 已自動調整為 512（12 GB 顯卡避免額外 340 MiB 緩衝）")
             if context >= 65536:
                 if hw["backend"] == "hip" and kv == "fp16":
                     kv = "fp8"
-                    tuning_notes.append("64K 以上上下文已自動改用 fp8（KV 顯存減半，維持 100% VRAM 駐留）")
+                    tuning_notes.append("64K 上下文已自動改用 fp8（KV 顯存減半，維持 100% VRAM 駐留）")
                 elif hw["backend"] != "hip" and kv in ("k8v8", "fp8", "fp16"):
                     kv = "k8v4"
-                    tuning_notes.append("64K 以上上下文已自動改用 k8v4（V 快取減半，維持 100% VRAM 駐留）")
+                    tuning_notes.append("64K 上下文已自動改用 k8v4（V 快取減半，維持 100% VRAM 駐留）")
         try:
             port = int(params.get("port") or 8081)
         except (TypeError, ValueError):
