@@ -18,7 +18,7 @@ if (Test-Path $cfgPath) {
     $cfg = [PSCustomObject]@{
         enabled = $true; host = '127.0.0.1'; port = $Port; api_key = ''
         auto_wake = $true; idle_unload_min = 0; default_mode = 'fast'
-        default_context = 32768; default_kv = 'k8v8'; backend_port = 8081
+        default_context = 32768; default_kv = 'fp8'; backend_port = 8081
     }
 }
 $cfg.port = $Port

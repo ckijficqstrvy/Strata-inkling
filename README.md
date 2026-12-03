@@ -105,7 +105,7 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 | **Round 2**<br>Apple M5 移植、Metal 調校與 Gateway 第一輪重構 | `7e8114c` → `b13ca0c` → `b455bad`<br>*(2026-11-24–25 · Strata 0.1.66)* | 1. 基礎版 M5 開啟 DSpark 在繁中／8K 接受率僅 4–10%，速度暴跌至 8.9 tok/s<br>2. Chrome GUI 吃掉 4 GB RAM 觸發 Swap<br>3. 原版 Gateway 每次請求皆跑 `psutil`/`ollama ps` 與新建 TCP，`/health` P95 高達 1.9 秒 | 1. M5 改 `--draft off --chunk 1024`、`STRATA_METAL_SPIN=1`、`KEEPALIVE=600s` + `caffeinate`<br>2. 新增 `SQ-10` 預設與 GUI 量化包切換器，macOS 預設改用 Safari<br>3. Gateway 改寫為 HTTP/1.1 Keep-Alive 連線池、`TCP_NODELAY`、2 秒健康快取、背景非同步衝突掃描與直通 SSE | M5 繁中 **`8.9 → 25.1–26.2 tok/s (+194%)`**、8K 解碼 **`10.1 → 25.2 tok/s (+150%)`**；切 `SQ-10` 再提速 `+14.4%`（`28.08 tok/s`）並省 `3.61 GiB`；Gateway `/health` P95 **`1,911.5 → 0.32 ms`（快 5,973×）**，TTFT 開銷 `+38 → +6 ms` |
 | **Round 3**<br>原生 7 級思考解鎖與多引擎橫評 | `636ea58` → `eb658c4` → `9f9c5e1` → `bcbea54`<br>*(2026-11-25–12-02)* | 1. 上游 `0.2.20` 鎖死 Inkling 思考模式；初期預設 `high` 會讓短 `max_tokens` Agent 燒光額度回傳空內容<br>2. 需驗證 Strata vs Unsloth `llama.cpp` / LM Studio 誰最快 | 1. 迭代 `patch_inkling_thinking.py` 至 v3，Gateway 與 GUI 全面支援 7 級思考與跨協定正規化，預設 `none`<br>2. `/v1/models` 補齊 Magpie 相容 `reasoning` / `supported_reasoning_levels` 欄位<br>3. 完成 Windows 6 套引擎同場實測，確認 Strata `.strata` 綜合勝出並精簡專案 | 兼顧 API 預設極速直答與隨選深度推理；確立 Windows 端 `Strata 0.1.66 HIP + SQ-10`（繁中 39.7 / 寫碼 40.5 tok/s）大幅領先 Vulkan/ROCm GGUF |
 | **Round 4**<br>全面安全加固與系統開銷降載 | `94415ac`<br>*(2026-12-02)* | 1. 本機控制台與開放閘道需防禦瀏覽器 CSRF、DNS Rebinding、視覺 SSRF 與金鑰暴力破解<br>2. `Verify-Download.py` 修復時重複讀檔兩次；GUI 背景輪詢與大日誌檔耗 CPU | 1. 加入 Ed25519 簽章驗證、GUI Host/Origin/CSP 守門、Gateway Vision SSRF 過濾與認證限流<br>2. 單次掃描全檔＋分區 SHA-256、`O(1)` 日誌尾讀、分頁隱藏自動暫停輪詢、多項記憶體快取<br>3. 12 GB 顯卡 64K 自動切 `k8v4`；新增 Tailscale 雙場景路由 Skill | 修復校驗 I/O 減半、64K 避免 WDDM 掉速（維持 VRAM 駐留）、無感安全防護與閒置零輪詢耗電 |
-| **Round 5**<br>Strata `0.1.72` 升級與 Metal / Gateway 極限壓榨 | **本次優化**<br>*(2026-12-03 · Strata v0.2.24 / 0.1.72)* | 1. `0.1.72` 在 Metal 實作軟體 FP8 KV，沿用舊 `--kv fp8` 會觸發軟體反量化掉速 **-29%**（22.78 tok/s）<br>2. `0.1.72` 預設於 Metal 停用非 SQv2-20 的 DSpark<br>3. Gateway 每連線仍新建 OS 執行緒、60 KB 請求補 `stream_options` 會整份重跑 `json.dumps`、Ollama `[DONE]` 提前中斷破壞 Keep-Alive 連線池、GUI 串流受 `HTTP_PROXY` 影響 | 1. 全面升級 `engine/` + `control/` 至 `0.1.72`（修正 SWA 1024 長文 logits、多輪前綴複用、原生 `STRATA_INKLING_EFFORT=none`）<br>2. macOS 預設切換原生硬體 **`--kv fp16`** + `STRATA_INK_KEEP_MAPPED_PAGES=1`；爆發模式自動注入 `STRATA_INK_DRAFTER=dspark --draft-adapt`<br>3. Gateway 改常駐 `ThreadPoolExecutor`、單次寫入 HTTP/1.1＋Date 快取、預序列化位元組快取、C 層級視覺預檢、`stream_options` 零重序列拼接、零配置 SSE 掃描、修復 Ollama/Legacy Keep-Alive 排空<br>4. GUI 串流改直連 `_GUI_POOL` 並快取 `get_status()` / 靜態檔 / 狀態檔 | **Apple M5 SQ-10 六項平均 `25.75 → 32.10–32.25 tok/s (+25.2%)`**（較 `0.1.72 fp8` 快 **+41%**）；9.6K Prefill **`323.2 → 477.9 p/s (+48%)`**、9.6K Decode **`20.3 → 29.2–29.5 tok/s (+45%)`**；自適應 DSpark JSON **`39.4`** / Agent **`42.5 tok/s`**；Gateway `/v1/models` 新連線 **`-47%`**、Ollama TTFT **`-31%`**、`get_status()` P95 **`>1,500×` 加速** |
+| **Round 5**<br>Strata `0.1.72` 雙平台升級與 Metal / HIP / Gateway 極限壓榨 | **本次優化**<br>*(2026-12-03 · Strata v0.2.24 / 0.1.72)* | 1. `0.1.72` Metal 軟體 FP8 KV 掉速 **-29%**；預設停用非 SQv2-20 的 DSpark<br>2. **`0.1.72` AMD HIP 後端停用 `k8v8/k8v4`**（傳入即報錯退出），且 RX 6700 XT 預設自動顯存上限（`7.86–8.10 GiB`）會讓 15/16 層 S_K 專家掉出 VRAM；Git Bash 下 `tar.exe` 會誤吃 `G:\` 路徑<br>3. Gateway 每連線新建執行緒、60 KB 重序列、`[DONE]` 斷開 Keep-Alive、GUI 受 `HTTP_PROXY` 影響 | 1. 雙平台升級 `engine/` + `control/` 至 `0.1.72`（修正 SWA 1024 長文 logits、多輪前綴複用、原生 `STRATA_INKLING_EFFORT=none`）<br>2. **macOS**：預設原生硬體 **`--kv fp16`** + `STRATA_INK_KEEP_MAPPED_PAGES=1`，爆發模式自動注入 `STRATA_INK_DRAFTER=dspark --draft-adapt`<br>3. **Windows RDNA2**：預設改採 **`--kv fp8` + `--vram-experts-gb 8.5`**（實測恢復全部 `16/16` S_K 專家駐留 VRAM，Prefill `+48%`），`gui/app.py` 自動將舊版 `k8v8/k8v4` 正規化為 `fp8`，安裝腳本鎖定 `System32\tar.exe`<br>4. **Gateway & GUI**：常駐 `ThreadPoolExecutor`、單次寫入 HTTP/1.1＋Date 快取、零重序列 `stream_options`、零配置 SSE 掃描、修復 Keep-Alive 排空、GUI 直連 `_GUI_POOL` | **Apple M5 SQ-10 六項平均 `25.75 → 32.10–32.25 tok/s (+25.2%)`**（較 `0.1.72 fp8` 快 **+41%**），9.6K Prefill **`477.9 p/s (+48%)`**、Decode **`29.2–29.5 tok/s (+45%)`**；**Windows RX 6700 XT** `0.1.72` 解除 `k8v8` 啟動錯誤並以 `--vram-experts-gb 8.5` 恢復全部 16/16 層 S_K 專家（Prefill `72.6 → 107.2 p/s`）；Gateway `/v1/models` 新連線 **`-47%`**、Ollama TTFT **`-31%`**、`get_status()` **`>1,500×`** |
 
 ---
 
@@ -144,7 +144,7 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 | 指標項目 | macOS · Apple M5 (24 GB 統一記憶體 · `0.1.72`) | Windows · AMD RX 6700 XT (12 GB VRAM) | 跨平台亮點對比 |
 |---|---|---|---|
 | **運算後端** | **Metal 4 MPP 神經加速器 (`mpp=1`)** | HIP RDNA2 (`gfx1031`, 無 WMMA) | M5 硬體矩陣加速 Prefill |
-| **最佳日常預設參數** | `SQ-10` · `--kv fp16 --draft off --chunk 1024`（32K） | `SQ-10` · `--kv k8v8 --draft off`（32K） | 雙平台日常皆採純解碼最穩最快 |
+| **最佳日常預設參數** | `SQ-10` · `--kv fp16 --draft off --chunk 1024`（32K） | `SQ-10` · `--kv fp8 --vram-experts-gb 8.5 --draft off`（32K/64K） | `0.1.72` 雙平台依後端自動套用最優 KV 與顯存策略 |
 | **高精度可選量化包** | `SQ-15`（14.35 GB · 96.68% Top-1，繁中 27.3 tok/s） | `SQ-10`（10.47 GB · 100% VRAM 駐留） | 24 GB Mac 可於 GUI 自由切換 |
 | **冷啟動載入時間** | **0.61–0.78 s**（mmap 零拷貝 + `KEEP_MAPPED`） | 8.6 s（PCIe 拷貝進 VRAM） | **M5 冷啟動快 11×+** |
 | **繁體中文日常 (`t=1.0`)** | **32.7–32.9 tok/s** *(SQ-10)* / 27.3 *(SQ-15)* | 25.4–39.7 tok/s *(依測試口徑)* | 雙平台皆具流暢打字機體感 |
@@ -210,11 +210,11 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 #### 1. 64K 上下文顯存計算與為何保留 `SQ-10`
 Inkling-2-Mini 共 48 個虛擬訪問層（24 層雙迴圈），其中**僅 8 層為 Global Attention，其餘 40 層皆為固定 1024 窗長的 SWA**（不隨上下文線性膨脹），因此在 12 GB VRAM 上開 `64K` 的額外成本極低：
 
-| 組態（`SQ-10` 權重 `9.75 GiB`） | KV + SWA Cache | 模型＋KV 合計 | 與 32K `k8v8` 差距 | 實測備註 |
-|---|---:|---:|---:|---|
-| `32K (32768)` + `k8v8` | `0.58 GiB` | **`~10.33 GiB`** | 基準 | 空顯卡可全進 VRAM（最高 `~39.4 tok/s`） |
-| `64K (65536)` + `k8v8` | `1.08 GiB` | `~10.83 GiB` | `+0.50 GiB` | 稍有桌面佔用即易擠出 VRAM |
-| 🏆 **`64K (65536)` + `k8v4`** | **`0.83 GiB`** | **`~10.58 GiB`** | **僅 `+0.25 GiB`** | **開著桌面仍可跑出 `34.5 tok/s`（推薦 64K Agent 預設）** |
+| 組態（`SQ-10` 權重 `9.75 GiB`） | KV + SWA Cache | 模型＋KV 合計 | 實測備註 |
+|---|---:|---:|---|
+| 🏆 **`0.1.72` HIP：`32K` + `--kv fp8 --vram-experts-gb 8.5`** | **`0.58 GiB`** | **`~10.33 GiB`** | **Strata `0.1.72` 預設推薦**：HIP 僅支援 `fp8`/`fp16`，`--vram-experts-gb 8.5` 確保全部 `16/16` S_K 專家駐留 VRAM（預設 `7.86–8.10 GiB` 會掉剩 `1/16` 層） |
+| 🚀 **`0.1.72` HIP：`64K` + `--kv fp8 --vram-experts-gb 8.5`** | `1.08 GiB` | `~10.83 GiB` | 需桌面空餘 VRAM ≥ 11 GB（否則易溢入 Shared RAM） |
+| 舊版 `0.1.66` 參考：`64K` + `k8v4`（`0.1.72` HIP 已停用） | `0.83 GiB` | `~10.58 GiB` | `0.1.66` 開桌面可達 `34.5 tok/s`；升級 `0.1.72` 後 `gui/app.py` 會自動轉為 `fp8` 避免啟動報錯 |
 
 - 實測經由 Open Agent Gateway（`:11435`）＋ Tailscale 的額外開銷僅 **`~9–39 ms`**；若遠端掉到 `<20 tok/s`，元凶幾乎都是背景程式把顯存擠入 Windows Shared RAM（走 PCIe）。重度 64K–128K Prefill 工作流建議導向具備 Metal 4 MPP 的 **MacBook Pro M5 24 GB**（Prefill 快 4× 以上且 64K 零溢出）。
 
@@ -243,3 +243,4 @@ Get-Counter '\GPU Process Memory(*)\Dedicated Usage','\GPU Process Memory(*)\Sha
   Sort-Object MB -Descending | Format-Table -AutoSize
 ```
 - **清出顯存後務必重啟 Strata**：已在運行中的 `strata-inkling` 不會自動把先前溢入 Shared 的緩衝搬回 VRAM，重啟後即可立刻恢復滿速。
+- **留意 Windows `dwm.exe` 顯存洩漏**：長時間開機或多螢幕硬體加速瀏覽器可能導致 `dwm.exe` 單獨佔用 `3–4 GB` Dedicated VRAM，使 `strata-inkling` 被迫溢入 Shared RAM 掉速至 `~6 tok/s`。按 **`Win + Ctrl + Shift + B`**（重置 GPU 顯示驅動，不中斷工作視窗）或重開機即可釋放 `dwm.exe` 顯存，接著重啟 Strata 立即滿血。

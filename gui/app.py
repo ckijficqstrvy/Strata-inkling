@@ -225,13 +225,14 @@ def _detect_hardware_static() -> dict:
             "is_mac": False,
             "is_win": IS_WIN,
             "backend": backend,
+            "is_rdna2": is_rdna2,
             "gpu_name": gpu_name,
             "gpu_arch": gpu_arch,
             "gpu_vram_gb": vram_gb,
             "unified_memory": False,
             "memory_label": f"{vram_gb} GB VRAM",
             "recommended_mode": "fast" if is_rdna2 else "dspark",
-            "default_kv": "k8v8" if is_rdna2 else "fp8",
+            "default_kv": "fp8",
             "default_chunk": 512,
         }
     return _HW_CACHE
@@ -750,15 +751,23 @@ def start_model(params: dict) -> dict:
         if chunk not in (256, 512, 1024):
             chunk = int(hw.get("default_chunk", 512))
         tuning_notes: list[str] = []
+        if hw["backend"] == "hip" and kv in ("k8v8", "k8v4"):
+            # Strata 0.1.72 HIP backend explicitly rejects k8v4/k8v8 and supports fp8 or fp16 only.
+            kv = "fp8"
+            tuning_notes.append("Strata 0.1.72 HIP 後端已停用 k8v8/k8v4，自動切換為 fp8 KV 快取")
         if not IS_MAC and int(hw.get("gpu_vram_gb") or 12) <= 12:
-            # 12 GB discrete GPUs: chunk=1024 adds ~340 MiB scratch and 64K+ context with 8-bit V cache
-            # spills into WDDM shared memory (observed 25 -> 17.5 tok/s). Keep everything 100% in VRAM.
+            # 12 GB discrete GPUs: chunk=1024 adds ~340 MiB scratch and FP16 KV at 64K+ risks
+            # spilling into WDDM shared memory. Keep everything 100% in VRAM.
             if chunk > 512:
                 chunk = 512
                 tuning_notes.append("chunk 已自動調整為 512（12 GB 顯卡避免額外 340 MiB 緩衝）")
-            if context >= 65536 and kv in ("k8v8", "fp8", "fp16"):
-                kv = "k8v4"
-                tuning_notes.append("64K 以上上下文已自動改用 k8v4（V 快取減半，維持 100% VRAM 駐留）")
+            if context >= 65536:
+                if hw["backend"] == "hip" and kv == "fp16":
+                    kv = "fp8"
+                    tuning_notes.append("64K 以上上下文已自動改用 fp8（KV 顯存減半，維持 100% VRAM 駐留）")
+                elif hw["backend"] != "hip" and kv in ("k8v8", "fp8", "fp16"):
+                    kv = "k8v4"
+                    tuning_notes.append("64K 以上上下文已自動改用 k8v4（V 快取減半，維持 100% VRAM 駐留）")
         try:
             port = int(params.get("port") or 8081)
         except (TypeError, ValueError):
@@ -801,6 +810,10 @@ def start_model(params: dict) -> dict:
             "--kv", kv,
             "--draft", draft_arg,
         ]
+        if hw.get("is_rdna2") and int(hw.get("gpu_vram_gb") or 12) <= 12:
+            # Strata 0.1.72 (v0.2.21+) auto-budget caps 12 GB RX 6700 XT at ~7.86-8.10 GiB (dropping 15/16 S_K layers);
+            # explicit --vram-experts-gb 8.5 (official workaround) keeps all 16/16 S_K expert layers resident in VRAM.
+            args += ["--vram-experts-gb", "8.5"]
         if mode == "dspark":
             # Strata 0.1.70+ adaptive drafting: turns off drafting for 40 steps when gain < 0.93
             # (lifts CJK 8.3 -> 18.6 tok/s while keeping JSON 39.4 / coding 35.3 / agent 42.5 tok/s).

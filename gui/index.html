@@ -824,11 +824,11 @@
             </div>
             <div id="fastSpeed" class="mode-speed">24.8 – 26.9 tok/s <span>（5.2K 長文穩守 22.7 tok/s）</span></div>
             <ul id="fastList" class="mode-list">
-              <li><strong>最適合情境</strong>：繁體中文對話、日常問答、翻譯寫作、長文章摘要（2K–32K）與一般 <code>temperature = 1.0</code> 使用。</li>
-              <li><strong>為何更快</strong>：使用原生 INT8 <code>k8v8</code> KV 快取並關閉 DSpark，避免無 WMMA 驗證樹拖慢，並多省約 400 MiB 顯存。</li>
+              <li><strong>最適合情境</strong>：繁體中文對話、日常問答、翻譯寫作、長文章摘要（2K–64K）與一般 <code>temperature = 1.0</code> 使用。</li>
+              <li><strong>為何更快</strong>：Strata 0.1.72 HIP 採 <code>fp8</code> KV（比 <code>fp16</code> 省半顯存）搭配 <code>--vram-experts-gb 8.5</code>，保留全部 16/16 層 S_K 專家在 VRAM 中並關閉 DSpark。</li>
               <li><strong>啟動時間</strong>：約 8.6 秒即可 100% 載入 VRAM。</li>
             </ul>
-            <div id="fastMeta" class="mode-meta">參數：<code>--kv k8v8 --draft off --max-context 32768</code> · 預設溫度 1.0</div>
+            <div id="fastMeta" class="mode-meta">參數：<code>--kv fp8 --vram-experts-gb 8.5 --draft off --max-context 32768</code> · 預設溫度 1.0</div>
           </div>
 
           <div id="cardDspark" class="mode-card" onclick="selectMode('dspark')">
@@ -839,10 +839,10 @@
             <div id="dsparkSpeed" class="mode-speed">29.5 – 32.1 tok/s <span>（限低溫英文高預測性輸出）</span></div>
             <ul id="dsparkList" class="mode-list">
               <li><strong>最適合情境</strong>：低溫（<code>temperature ≤ 0.2</code>）英文程式碼補全、JSON/YAML 結構化輸出、數學步驟推導。</li>
-              <li><strong>使用須知</strong>：繁體中文、自由聊天與 5K 以上長文接受率較低時，速度會掉至 17–23 tok/s，日常請用「極速全能模式」。</li>
+              <li><strong>使用須知</strong>：已啟用 <code>--draft-adapt</code> 自適應保護，但繁體中文與自由聊天仍建議用「極速全能模式」。</li>
               <li><strong>啟動時間</strong>：約 9.0 秒載入（含內建 DSpark 草稿層）。</li>
             </ul>
-            <div id="dsparkMeta" class="mode-meta">參數：<code>--kv k8v8 --draft dspark --max-context 32768</code> · 預設溫度 0.2</div>
+            <div id="dsparkMeta" class="mode-meta">參數：<code>--kv fp8 --vram-experts-gb 8.5 --draft dspark --draft-adapt --max-context 32768</code> · 預設溫度 0.2</div>
           </div>
         </div>
 
@@ -862,19 +862,19 @@
               <option value="8192">8K（8,192 tokens · 超省記憶體）</option>
               <option value="16384">16K（16,384 tokens · 24 GB 黃金甜區）</option>
               <option value="32768" selected>32K（32,768 tokens · 推薦預設）</option>
-              <option value="65536">64K（65,536 tokens · 長文件專用，12 GB 顯卡自動配 k8v4）</option>
+              <option value="65536">64K（65,536 tokens · 長文件專用，12 GB 顯卡自動配 fp8）</option>
             </select>
             <div id="ctxHint" class="field-hint">KV 快取採彈性動態配置，32K 即可穩定 100% 駐留顯存。</div>
           </div>
           <div class="field">
             <label for="selKv">KV 快取量化格式</label>
             <select id="selKv">
-              <option value="k8v8" selected>k8v8（原生 INT8 · RDNA2 最快推薦）</option>
+              <option value="fp8" selected>fp8（8-bit 浮點 · AMD HIP / NVIDIA 0.1.72 預設推薦）</option>
               <option value="fp16">fp16（原生半精度 · Apple Silicon M1–M5 最快推薦）</option>
-              <option value="fp8">fp8（8-bit 浮點 · NVIDIA 預設 / 省記憶體）</option>
-              <option value="k8v4">k8v4（超長文本更省顯存）</option>
+              <option value="k8v8">k8v8（僅限 NVIDIA CUDA / CPU；HIP 0.1.72 不支援）</option>
+              <option value="k8v4">k8v4（僅限 NVIDIA CUDA / CPU 超長上下文）</option>
             </select>
-            <div id="kvHint" class="field-hint">本機實測 <code>k8v8</code> 比 <code>fp16</code> 快 +73%，長文 Prefill 比 <code>fp8</code> 再快 +14%。</div>
+            <div id="kvHint" class="field-hint">Strata 0.1.72：AMD HIP 後端僅支援 <code>fp8</code>（省半顯存，12 GB 推薦）與 <code>fp16</code>；Apple Silicon 預設原生 <code>fp16</code>。</div>
           </div>
           <div class="field">
             <label for="selChunk">Prefill 分塊大小（Chunk）</label>
@@ -1227,7 +1227,7 @@ print(resp.choices[0].message.content)</pre>
         <h2 id="tipsTitle" class="panel-title">實戰使用與效能提醒</h2>
         <ul id="tipsList" class="mode-list" style="font-size: 13px; line-height: 1.7;">
           <li><strong>避免記憶體／顯存衝突</strong>：啟動本系統前，請確認 Ollama 或其他大型本機模型未常駐 GPU 記憶體；macOS 24 GB 執行 <code>SQ-15</code> 時建議先關閉高耗 RAM 的瀏覽器或容器軟體。</li>
-          <li><strong>KV 格式依平台最佳化</strong>：macOS Apple Silicon 在 Strata 0.1.72 上預設採原生硬體 <code>fp16</code> KV（比軟體 <code>fp8</code> 快 +41%）；Windows AMD RDNA2 採 <code>k8v8</code>（64K 自動配對 <code>k8v4</code> 維持 100% VRAM）。</li>
+          <li><strong>KV 格式依平台最佳化</strong>：macOS Apple Silicon 在 Strata 0.1.72 上預設採原生硬體 <code>fp16</code> KV（比軟體 <code>fp8</code> 快 +41%）；Windows AMD HIP 在 0.1.72 上採 <code>fp8</code> KV（比 <code>fp16</code> 省半顯存）並自動套用 <code>--vram-experts-gb 8.5</code>。</li>
           <li><strong>按需控制思考深度</strong>：外部 API 預設 <code>reasoning_effort=none</code> 確保短額度回應快速直答；需要複雜推導時可在請求中指定 <code>minimal / low / medium / high / xhigh / max</code>，並適當放寬 <code>max_tokens</code>。</li>
         </ul>
       </div>
@@ -1285,9 +1285,10 @@ print(resp.choices[0].message.content)</pre>
       const hw = currentStatus && currentStatus.hardware;
       if (hw && !hw.unified_memory && (hw.gpu_vram_gb || 12) <= 12 && ctx >= 65536) {
         const kvEl = document.getElementById("selKv");
-        if (kvEl && kvEl.value !== "k8v4") {
-          kvEl.value = "k8v4";
-          showToast("12 GB 顯卡選擇 64K 上下文，已自動配對 k8v4 避免 VRAM 溢出掉速");
+        const targetKv = (hw.backend === "hip") ? "fp8" : "k8v4";
+        if (kvEl && kvEl.value !== targetKv) {
+          kvEl.value = targetKv;
+          showToast(`12 GB 顯卡選擇 64K 上下文，已自動配對 ${targetKv} 避免 VRAM 溢出掉速`);
         }
       }
     }
@@ -1473,7 +1474,7 @@ print(resp.choices[0].message.content)`;
             packSel.value = st.files.model_pack;
           }
           selectMode(st.platform.recommended_mode || "fast");
-          document.getElementById("selKv").value = st.platform.default_kv || "k8v8";
+          document.getElementById("selKv").value = st.platform.default_kv || "fp8";
           if (st.platform.default_chunk) {
             document.getElementById("selChunk").value = String(st.platform.default_chunk);
           }
@@ -1835,7 +1836,7 @@ print(resp.choices[0].message.content)`;
         default_pack: (document.getElementById("selPack") && document.getElementById("selPack").value) || "SQ-10",
         default_mode: selectedMode,
         default_context: parseInt(document.getElementById("selContext").value, 10) || 32768,
-        default_kv: document.getElementById("selKv").value || (isMac ? "fp16" : "k8v8"),
+        default_kv: document.getElementById("selKv").value || (isMac ? "fp16" : "fp8"),
         default_chunk: parseInt(document.getElementById("selChunk").value, 10) || (isMac ? 1024 : 512),
         backend_port: parseInt(document.getElementById("inpPort").value, 10) || 8081
       };

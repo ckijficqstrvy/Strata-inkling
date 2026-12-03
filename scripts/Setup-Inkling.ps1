@@ -63,13 +63,14 @@ $packMeta = @{
 
 $isRdna2 = ($EngineFlavor -eq 'hip-rdna2')
 $backendName = if ($EngineFlavor.StartsWith('cuda')) { 'cuda' } else { 'hip' }
-$defaultKv = if ($isRdna2) { 'k8v8' } else { 'fp8' }
+# Strata 0.1.72 HIP backend supports fp8 / fp16 only (k8v8/k8v4 rejected on HIP); fp8 halves KV VRAM on 12 GB cards.
+$defaultKv = 'fp8'
 $defaultDraft = if ($isRdna2) { 'off' } else { 'dspark' }
 
 Write-Host "  Detected GPU   : $(if ($gpuName) { $gpuName } else { 'Unknown (using default)' })"
 Write-Host "  Engine Package : strata-inkling-$EngineVersion-windows-x86_64-$EngineFlavor"
 Write-Host "  Model Pack     : $ModelPack ($($packMeta.file), $([math]::Round($packMeta.bytes / 1e9, 2)) GB)"
-Write-Host "  Optimal Tuning : --kv $defaultKv --draft $defaultDraft --max-context 32768"
+Write-Host "  Optimal Tuning : --kv $defaultKv --draft $defaultDraft --max-context 32768$(if ($isRdna2) { ' --vram-experts-gb 8.5' } else { '' })"
 Write-Host ""
 
 # 2. Check free disk space & tools
@@ -79,7 +80,10 @@ $freeGb = [math]::Round($driveInfo.AvailableFreeSpace / 1GB, 1)
 if (-not $SkipModelDownload -and !(Test-Path (Join-Path $root "models\Inkling-2-Mini-Strata\$($packMeta.file)")) -and $freeGb -lt $packMeta.needGb) {
     throw "Not enough free disk space on $driveRoot ($freeGb GB free; need at least $($packMeta.needGb) GB)."
 }
-foreach ($tool in @('curl.exe', 'tar.exe')) {
+# Pin Windows System32 bsdtar so Git Bash's GNU /usr/bin/tar never intercepts Windows drive paths (e.g. G:\...).
+$sysTar = Join-Path $env:SystemRoot 'System32\tar.exe'
+$tarExe = if (Test-Path $sysTar) { $sysTar } else { 'tar.exe' }
+foreach ($tool in @('curl.exe', $tarExe)) {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) {
         throw "Required Windows tool '$tool' not found in PATH."
     }
@@ -97,6 +101,8 @@ foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path $d | Out-Null 
 
 # 3. Download & extract strata-inkling engine
 $knownArchiveSha = @{
+    'strata-inkling-0.1.72-windows-x86_64-hip-rdna2.tar.gz' = '71f5c8d3a44f262a85895f111e2c4209fb572ff3e57dd42d3ea27ce0ccd4b55c'
+    'strata-control-0.1.72-windows-x86_64.zip'              = 'fd3516d58f453055848348030e32d17ca063a93749c1b1eb8d252daa34c94af5'
     'strata-inkling-0.1.66-windows-x86_64-hip-rdna2.tar.gz' = 'a0b0c9a832aaa7f111ce5732cd2e965fabe921d2cea1efc770a27e16c6cf3df0'
     'strata-control-0.1.66-windows-x86_64.zip'              = '2130761067a1c83a6066027866d1dde087402a820859e4008b113a3e5f758122'
 }
@@ -125,7 +131,8 @@ if (!(Test-Path $engineExe) -or ($curEngVer -ne $EngineVersion)) {
     if ($knownArchiveSha.ContainsKey($engineArchiveName)) {
         Assert-FileSha256 $engineArchive $knownArchiveSha[$engineArchiveName] $engineArchiveName
     }
-    & tar.exe -xzf $engineArchive -C (Join-Path $root 'engine')
+    & $tarExe -xzf $engineArchive -C (Join-Path $root 'engine')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to extract strata-inkling engine archive." }
 } else {
     Write-Host "[1/6] strata-inkling.exe $EngineVersion already installed." -ForegroundColor Green
 }
@@ -143,7 +150,8 @@ if (!(Test-Path $python) -or ($curEngVer -ne $EngineVersion)) {
     if ($knownArchiveSha.ContainsKey($controlArchiveName)) {
         Assert-FileSha256 $controlArchive $knownArchiveSha[$controlArchiveName] $controlArchiveName
     }
-    & tar.exe -xf $controlArchive -C (Join-Path $root 'control')
+    & $tarExe -xf $controlArchive -C (Join-Path $root 'control')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to extract strata-control archive." }
 } else {
     Write-Host "[2/6] strata-control $EngineVersion already installed." -ForegroundColor Green
 }
@@ -215,6 +223,10 @@ if (Test-Path (Join-Path $root 'gui\make_icon.py')) {
 
 $fastArgs = @('--native', $modelFile, '--max-context', '32768', '--kv', $defaultKv, '--draft', $defaultDraft)
 $dsparkArgs = @('--native', $modelFile, '--max-context', '32768', '--kv', $defaultKv, '--draft', 'dspark', '--draft-adapt')
+if ($isRdna2) {
+    $fastArgs += @('--vram-experts-gb', '8.5')
+    $dsparkArgs += @('--vram-experts-gb', '8.5')
+}
 if ($WithVision -and (Test-Path (Join-Path $modelDir 'Inkling-2-Mini-Vision.strata'))) {
     $visPath = Join-Path $modelDir 'Inkling-2-Mini-Vision.strata'
     $fastArgs += @('--vision', $visPath)

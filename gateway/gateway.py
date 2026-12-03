@@ -61,7 +61,7 @@ DEFAULT_GATEWAY_CONFIG = {
     "default_pack": "SQ-10",
     "default_mode": _mac_default_mode(),
     "default_context": 32768,
-    "default_kv": "fp16" if sys.platform == "darwin" else "k8v8",
+    "default_kv": "fp16" if sys.platform == "darwin" else "fp8",
     "default_chunk": 1024 if sys.platform == "darwin" else 512,
     "backend_port": 8081,
 }
