@@ -58,9 +58,9 @@ Before sending inference requests, use the bundled client helper [scripts/win-ll
 # 3. Ensure Scenario 2 (Inkling-2-Mini) is ready on :11435
 #    - If Inkling is already ready (or Gateway auto_wake=true and Bonsai is unloaded), no SSH is needed!
 #    - If Bonsai is currently loaded, automatically unloads LM Studio and starts Inkling via SSH.
-./scripts/win-llm.sh inkling fast    # Recommended default (Strata 0.1.72: --draft off, --kv fp8, --vram-experts-gb 8.5, 32K)
+./scripts/win-llm.sh inkling fast    # Recommended default (Strata 0.1.73: --draft off, --kv fp8, --vram-experts-gb 8.5, 32K + Elastic K/V)
 ./scripts/win-llm.sh inkling dspark  # Optional: deterministic (t<=0.2) English math/code burst
-#    - Note: Strata 0.1.72 HIP backend dropped k8v8/k8v4 (fp8 or fp16 only); gui/app.py automatically
+#    - Note: Strata 0.1.72+ HIP backend dropped k8v8/k8v4 (fp8 or fp16 only); gui/app.py automatically
 #      normalizes legacy k8v8/k8v4 configs to fp8 and injects --vram-experts-gb 8.5 on 12 GB RDNA2.
 
 # 4. Release 100% GPU VRAM on Windows host when done
@@ -96,8 +96,8 @@ Single port `11435` exposes all four protocols simultaneously:
 * **Model ID**: `inkling-2-mini` (also accepts `inkling-2-mini-sq-10`, `inkling-2-mini:latest`)
 
 ### Critical Rules for Remote Agents
-1. **Thinking depth (`reasoning_effort`)**: External API calls default to `none` (safe for short `max_tokens` agents; native on Strata `v0.2.24 / 0.1.72` via `STRATA_INKLING_EFFORT=none`). Pass `"reasoning_effort": "minimal" | "low" | "medium" | "high" | "xhigh" | "max"` (or `X-Thinking-Level` header) when deeper reasoning is required.
-2. **Zero-SSH Auto-Wake & Strata `0.1.72` HIP Tuning (`fp8` KV + `--vram-experts-gb 8.5`)**: Windows Strata Gateway listens on `0.0.0.0:11435` (or dedicated Tailscale IP `100.x.y.z`) with `auto_wake: true`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6–19s. On Strata `0.1.72` HIP, `k8v8`/`k8v4` are no longer supported (`fp8` or `fp16` only); `gui/app.py` automatically normalizes `k8v8`/`k8v4` to `fp8` and passes `--vram-experts-gb 8.5` on 12 GB RDNA2 so all 16/16 S_K expert layers stay in VRAM.
+1. **Thinking depth (`reasoning_effort`)**: External API calls default to `none` (safe for short `max_tokens` agents; native on Strata `0.1.72+` — currently engine `0.1.73` / control `0.1.75.2` — via `STRATA_INKLING_EFFORT=none`). Pass `"reasoning_effort": "minimal" | "low" | "medium" | "high" | "xhigh" | "max"` (or `X-Thinking-Level` header) when deeper reasoning is required.
+2. **Zero-SSH Auto-Wake & Strata `0.1.73` HIP Tuning (`fp8` KV + `--vram-experts-gb 8.5` + Elastic K/V)**: Windows Strata Gateway listens on `0.0.0.0:11435` (or dedicated Tailscale IP `100.x.y.z`) with `auto_wake: true`. When Scenario 1 (Bonsai) is NOT loaded, any Tailscale client can call `http://$WIN_LLM_HOST:11435` directly—the first request wakes Inkling in ~8.6–13s. On Strata `0.1.72+` HIP, `k8v8`/`k8v4` are no longer supported (`fp8` or `fp16` only); `gui/app.py` automatically normalizes `k8v8`/`k8v4` to `fp8` and passes `--vram-experts-gb 8.5` on 12 GB RDNA2 so all 16/16 S_K expert layers stay in VRAM, while `0.1.73` adds Elastic K/V Cache + VRAM Guard to prevent OOM under desktop memory pressure.
 3. **Vision Security Policy**: The external Gateway only accepts inline base64 `data:image/...` URIs (local file paths and remote URLs are blocked with HTTP 400).
 4. **Background Embedding & VRAM Spill Prevention (Ollama, LM Studio, & `dwm.exe`)**:
    * Never let background embedding models occupy GPU VRAM on the 12 GB Windows host. Lock both **Ollama `qwen3-embedding:0.6b`** (`num_gpu 0`, `num_ctx 8192` -> `0 MB` VRAM, ~735 ms on CPU) and **LM Studio `text-embedding-qwen3-embedding-0.6b`** (`offloadRatio: "off"`, `contextLength: 8192` -> drops LM Studio Dedicated VRAM from `2,104 MB` to `~421 MB`, ~211 ms) to CPU-only so they safely coexist with Scenario 1 & 2 (freeing ~5.8 GB VRAM total).

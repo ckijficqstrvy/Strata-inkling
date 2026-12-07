@@ -1384,7 +1384,7 @@
       <img src="/inkling.png" alt="Strata Studio" class="rail-logo" width="32" height="32" />
       <div>
         <div class="rail-title">Strata Studio</div>
-        <div id="mobileVer" class="rail-ver">v0.2.24</div>
+        <div id="mobileVer" class="rail-ver">v0.2.28</div>
       </div>
     </div>
     <button type="button" class="btn btn-xs" id="btnToggleRail" aria-expanded="true" onclick="toggleMobileRail()">工作列</button>
@@ -1399,7 +1399,7 @@
         <img src="/inkling.png" alt="Strata Inkling 2 Mini" class="rail-logo" width="32" height="32" />
         <div style="min-inline-size:0;">
           <div class="rail-title">Strata Studio</div>
-          <div id="badgeVer" class="rail-ver">v0.2.24 · SQ-10</div>
+          <div id="badgeVer" class="rail-ver">v0.2.28 · SQ-10</div>
         </div>
       </div>
 
@@ -1520,7 +1520,7 @@
             <!-- Page 1 KPI Focus Ribbon -->
             <div class="kpi-ribbon" aria-label="引擎核心效能指標">
               <div class="kpi-tile">
-                <div class="kpi-k"><span>實測解碼速度</span><span id="kpiVerTag">0.1.72</span></div>
+                <div class="kpi-k"><span>實測解碼速度</span><span id="kpiVerTag">0.1.73</span></div>
                 <div id="metricSpeed" class="kpi-v text-success">37–38 t/s</div>
                 <div id="metricSpeedSub" class="kpi-sub">32K 日常基準</div>
               </div>
@@ -2556,18 +2556,18 @@ print(resp.choices[0].message.content)</pre>
       const title = document.getElementById("benchPanelTitle");
       const box = document.getElementById("benchRows");
       if (isMac) {
-        title.textContent = `${gpuName} 實測對照（0.1.72 Metal 4）`;
+        title.textContent = `${gpuName} 實測對照（0.1.72+ Metal 4）`;
         box.innerHTML = `
           <div class="bench-item"><span><strong>SQ-10 DSpark + adapt（JSON / Agent）</strong></span><span class="bench-num text-violet">39.4–42.5 t/s</span><div class="bench-track"><div class="bench-fill violet" style="inline-size:100%;"></div></div></div>
-          <div class="bench-item"><span><strong>SQ-10 0.1.72 原生 fp16（六項平均）</strong></span><span class="bench-num text-success">32.1–32.9 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:79%;"></div></div></div>
+          <div class="bench-item"><span><strong>SQ-10 原生 fp16（六項平均）</strong></span><span class="bench-num text-success">32.1–32.9 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:79%;"></div></div></div>
           <div class="bench-item"><span>舊版 0.1.66 SQ-10（9.6K 僅 20.3）</span><span class="bench-num">25.75 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:62%;"></div></div></div>
-          <div class="bench-item"><span><strong>SQ-15 0.1.72 高精度（繁中 27.3）</strong></span><span class="bench-num text-accent">24.7–27.3 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:60%;"></div></div></div>
-          <div class="bench-item"><span>0.1.72 軟體 fp8（省 672M 掉速 29%）</span><span class="bench-num">22.78 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:54%;"></div></div></div>`;
+          <div class="bench-item"><span><strong>SQ-15 高精度（繁中 27.3）</strong></span><span class="bench-num text-accent">24.7–27.3 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:60%;"></div></div></div>
+          <div class="bench-item"><span>軟體 fp8（省 672M 掉速 29%）</span><span class="bench-num">22.78 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:54%;"></div></div></div>`;
       } else {
-        title.textContent = `${gpuName} 實測對照（0.1.72 HIP）`;
+        title.textContent = `${gpuName} 實測對照（0.1.72+ HIP）`;
         box.innerHTML = `
-          <div class="bench-item"><span><strong>0.1.72 滿血 32K（fp8 + experts 8.5）</strong></span><span class="bench-num text-success">37–38 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:100%;"></div></div></div>
-          <div class="bench-item"><span><strong>0.1.72 長文 64K（fp8 + experts 8.5）</strong></span><span class="bench-num text-accent">32.0 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:84%;"></div></div></div>
+          <div class="bench-item"><span><strong>滿血 32K（fp8 + experts 8.5）</strong></span><span class="bench-num text-success">37–38 t/s</span><div class="bench-track"><div class="bench-fill" style="inline-size:100%;"></div></div></div>
+          <div class="bench-item"><span><strong>長文 64K（fp8 + experts 8.5）</strong></span><span class="bench-num text-accent">32.0 t/s</span><div class="bench-track"><div class="bench-fill accent" style="inline-size:84%;"></div></div></div>
           <div class="bench-item"><span>低溫爆發 DSpark（英文程式與數學）</span><span class="bench-num text-violet">31.6 t/s</span><div class="bench-track"><div class="bench-fill violet" style="inline-size:83%;"></div></div></div>
           <div class="bench-item"><span>官方 HF 基準（RX 6700 XT hybrid）</span><span class="bench-num">17.8 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:47%;"></div></div></div>
           <div class="bench-item"><span>未調校預設（fp16 KV + DSpark）</span><span class="bench-num">14.4 t/s</span><div class="bench-track"><div class="bench-fill muted" style="inline-size:38%;"></div></div></div>`;
@@ -2604,7 +2604,8 @@ print(resp.choices[0].message.content)`;
         state.status = st;
         const isMac = !!(st.platform && st.platform.is_mac);
         const gpuName = (st.hardware && st.hardware.gpu_name) || (isMac ? "Apple Silicon" : "GPU");
-        const engVer = (st.files && st.files.engine_semver) || "0.1.72";
+        const engVer = (st.files && st.files.engine_semver) || "0.1.73";
+        const ctrlVer = (st.files && st.files.control_semver) || "0.1.75.2";
         const packName = (st.files && st.files.model_pack) || "SQ-10";
 
         const pill = document.getElementById("statusPill");
@@ -2626,8 +2627,8 @@ print(resp.choices[0].message.content)`;
           sub.textContent = isMac ? "待命中 · 記憶體已釋放" : "待命中 · VRAM 已釋放";
         }
 
-        document.getElementById("badgeVer").textContent = `v0.2.24 (${engVer}) · ${packName}`;
-        document.getElementById("mobileVer").textContent = `v0.2.24 · ${packName}`;
+        document.getElementById("badgeVer").textContent = `v0.2.28 (${engVer} / ${ctrlVer}) · ${packName}`;
+        document.getElementById("mobileVer").textContent = `v0.2.28 (${engVer}) · ${packName}`;
         document.getElementById("kpiVerTag").textContent = engVer;
         document.getElementById("heroArchBadge").textContent = (st.hardware && st.hardware.gpu_arch) || (isMac ? "METAL 4" : "HIP");
 

@@ -5,8 +5,8 @@ Inkling-2-Mini's `chat_template.jinja` natively supports `reasoning_effort`
 (`none`=0, `minimal`=0.1, `low`=0.2, `medium`=0.7, `high`=0.9, `xhigh`/`max`=0.99
 plus `<|content_thinking|>...<|end_message|>`).
 
-Design (v3 + Strata 0.2.22+/0.1.72 native auto-detection):
-- On Strata 0.2.22+ (`control 0.1.69`–`0.1.72` / `v0.2.24`), upstream `inkling_dialect.py`
+Design (v3 + Strata 0.2.22+ / 0.1.69+ native auto-detection):
+- On Strata 0.2.22+ (`control 0.1.69`–`0.1.75.2` / `v0.2.22`–`v0.2.28`), upstream `inkling_dialect.py`
   natively unlocks all 7 Inkling thinking levels via `STRATA_INKLING_EFFORT` (#7035, #7241).
   This script detects native upstream support (`native_upstream`) and exits cleanly without
   modifying upstream files, while `gui/app.py` and the installers set `STRATA_INKLING_EFFORT=none`.

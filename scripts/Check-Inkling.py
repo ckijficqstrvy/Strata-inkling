@@ -4,13 +4,25 @@ from __future__ import annotations
 
 import http.client
 import json
+from pathlib import Path
 import socket
 import statistics
 import sys
 import time
 
+ROOT = Path(__file__).resolve().parent.parent
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8081
 GW_PORT = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 11435
+
+
+def _load_gw_api_key() -> str:
+    cfg_path = ROOT / "gateway-config.json"
+    if not cfg_path.is_file():
+        return ""
+    try:
+        return str(json.loads(cfg_path.read_text(encoding="utf-8-sig")).get("api_key") or "").strip()
+    except Exception:
+        return ""
 
 
 def _conn(port: int, timeout: float = 10.0) -> http.client.HTTPConnection:
@@ -130,15 +142,25 @@ def check() -> None:
     print(f"Gateway /health latency (Keep-Alive): median={statistics.median(lats):.3f} ms | max={max(lats):.3f} ms")
 
     # Verify Ollama /api/chat
-    ol_resp = _post_json(GW_PORT, "/api/chat", {
-        "model": "inkling-2-mini:latest",
-        "messages": [{"role": "user", "content": "Reply with exactly: OK"}],
-        "stream": False,
-        "options": {"num_predict": 16, "temperature": 0.0},
-    })
+    gw_key = _load_gw_api_key()
+    auth_hdrs = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
+    ol_resp = _post_json(
+        GW_PORT,
+        "/api/chat",
+        {
+            "model": "inkling-2-mini:latest",
+            "messages": [{"role": "user", "content": "Reply with exactly: OK"}],
+            "stream": False,
+            "options": {"num_predict": 16, "temperature": 0.0},
+        },
+        headers=auth_hdrs,
+    )
     print("Ollama /api/chat:", (ol_resp.get("message") or {}).get("content", "").strip()[:80])
 
     # Verify Anthropic /v1/messages
+    an_hdrs = {"anthropic-version": "2023-06-01"}
+    if gw_key:
+        an_hdrs["x-api-key"] = gw_key
     an_resp = _post_json(
         GW_PORT,
         "/v1/messages",
@@ -147,7 +169,7 @@ def check() -> None:
             "max_tokens": 24,
             "messages": [{"role": "user", "content": "Reply with exactly: OK"}],
         },
-        headers={"anthropic-version": "2023-06-01"},
+        headers=an_hdrs,
     )
     content_blocks = an_resp.get("content") or []
     an_txt = "".join(b.get("text", "") for b in content_blocks if isinstance(b, dict)).strip()

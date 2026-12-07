@@ -5,7 +5,7 @@
 ### 核心特色
 - **一鍵安裝、自動升級與密碼學驗簽**：Windows `Install.cmd`／macOS `./install-mac.sh` 自動偵測硬體、選擇最佳量化包（`SQ-10` / `SQ-15` / `SQ-20 v2`），下載後驗證 **Ed25519 簽章＋全檔 SHA-256**，並支援單次掃描 32 MiB HTTP-Range 分塊自修復與版本自動就地升級。
 - **無黑框現代化圖形控制台**：Windows `Inkling-2-Mini 控制台.lnk`／macOS `Inkling-2-Mini 控制台.app`（預設以輕量 Safari 開啟，避開 Chrome 佔用 4 GB 統一記憶體），內建量化包即時切換、效能遙測、即時串流測速、DNS Rebinding / CSRF / CSP 本機安全防護。
-- **完整 7 級原生思考深度控制**：全面支援 `none / minimal / low / medium / high / xhigh / max`（對應模型原生 `0 / 0.1 / 0.2 / 0.7 / 0.9 / 0.99`）。於 Strata `0.1.72` 透過原生 `STRATA_INKLING_EFFORT=none` 運作（並保留 `scripts/patch_inkling_thinking.py` v3 自動偵測相容舊版 `0.2.20`），未指定時預設 `none` 避免短 `max_tokens` Agent 耗盡額度，支援跨協定參數解析與 Magpie `/v1/models` 推理解碼能力宣告。
+- **完整 7 級原生思考深度控制**：全面支援 `none / minimal / low / medium / high / xhigh / max`（對應模型原生 `0 / 0.1 / 0.2 / 0.7 / 0.9 / 0.99`）。於 Strata `0.1.72+`（現行 `0.1.73` / 控制層 `0.1.75.2`）透過原生 `STRATA_INKLING_EFFORT=none` 運作（並保留 `scripts/patch_inkling_thinking.py` v3 自動偵測相容舊版 `0.2.20`），未指定時預設 `none` 避免短 `max_tokens` Agent 耗盡額度，支援跨協定參數解析與 Magpie `/v1/models` 推理解碼能力宣告。
 - **微秒級 Open Agent API 閘道（預設埠口 `11435`）**：單一埠口同時相容 **OpenAI / Ollama / LM Studio / Anthropic** 四大協定；內建常駐 `ThreadPoolExecutor`、HTTP/1.1 Keep-Alive 連線池、預序列化目錄快取、零重序列 `stream_options` 拼接、零配置 SSE 轉發、JIT 自動喚醒、閒置自動釋放記憶體與視覺輸入 SSRF 防護。
 - **內建跨機 Tailscale 路由 Skill**：隨附 [`.agents/skills/local-llm-routing/`](.agents/skills/local-llm-routing/SKILL.md)，讓外部 Mac / Linux / WSL 裝置可經 Tailscale 在 Windows 12 GB GPU 上安全互斥切換 **Scenario 1（LM Studio Bonsai 2.5 27B）** 與 **Scenario 2（Strata Inkling-2-Mini Gateway）**。
 
@@ -21,7 +21,7 @@ cd Strata-inkling
 ```
 - **自動升級與驗簽**：若已安裝舊版（如 `0.1.66` / `0.1.72`），重新執行 `./install-mac.sh --skip-model --no-launch` 即可自動下載並升級至最新 **Strata 引擎 `0.1.73`（`v0.2.25`）＋ 控制層 `0.1.75.2`（`v0.2.28`）**，通過 SHA-256 與 Ed25519 簽章驗證後才移除 Gatekeeper 隔離屬性。
 - **依記憶體自動匹配量化包**：16 GB → `SQ-10`（10.47 GB）；24 GB → `SQ-15`（14.35 GB，日常亦可在 GUI 切換至最速 `SQ-10`）；32 GB+ → 無損 `SQ-20 v2`（19.37 GB，16 KiB 對齊版 `Inkling-2-Mini-SQv2-20.strata`）。
-- **Apple Silicon `0.1.72` 極速預設參數**：基礎版 M1–M5 預設採用 **`--kv fp16 --draft off --chunk 1024 --max-context 32768`**，搭配 `STRATA_METAL_SPIN=1`、`STRATA_INK_KEEP_MAPPED_PAGES=1`、`STRATA_INKLING_EFFORT=none`、`STRATA_METAL_KEEPALIVE_WINDOW_S=600` 與 `caffeinate` 防休眠；SQ-10 日常全場景達 **32.1–32.9 tok/s**、9.6K 長文 Prefill 達 **477.9 p/s**、多輪 Agent 前綴複用加速 **24.6×**。
+- **Apple Silicon `0.1.72+ / 0.1.73` 極速預設參數**：基礎版 M1–M5 預設採用 **`--kv fp16 --draft off --chunk 1024 --max-context 32768`**，搭配 `STRATA_METAL_SPIN=1`、`STRATA_INK_KEEP_MAPPED_PAGES=1`、`STRATA_INKLING_EFFORT=none`、`STRATA_METAL_KEEPALIVE_WINDOW_S=600` 與 `caffeinate` 防休眠；SQ-10 日常全場景達 **32.1–32.9 tok/s**、9.6K 長文 Prefill 達 **477.9 p/s**、多輪 Agent 前綴複用加速 **24.6×**。
 - **進階參數**：`./install-mac.sh --pack SQ-10 --vision --lan --no-launch`。
 
 ### Windows（AMD RX 6000/7000/9000 HIP / NVIDIA CUDA）
@@ -31,7 +31,7 @@ cd Strata-inkling
 Install.cmd
 ```
 - **自動偵測顯卡與升級**：自動匹配 `hip-rdna2`（RX 6000）、`hip-rdna3`（RX 7000）、`hip-rx9070`（RX 9000 / R9700）、`hip-strix`（Strix Halo）或 `cuda-cuda12`/`cuda-cuda13`（NVIDIA），安裝或就地升級至 **Strata 引擎 `0.1.73`（`v0.2.25`）＋ 控制層 `0.1.75.2`（`v0.2.28`）** 並執行 Ed25519 簽章＋檔案清單 SHA-256 驗證。
-- **顯卡專屬預設**：RX 6700 XT 12 GB（RDNA2）預設 **`--kv k8v8 --draft off --max-context 32768`**（64K 自動切換 `k8v4` 守住 100% VRAM）；RDNA3/R9700/NVIDIA 則依顯存自動啟用 FP8 KV 與自適應草稿（`--draft-adapt`）。
+- **顯卡專屬預設**：RX 6700 XT 12 GB（RDNA2）預設 **`--kv fp8 --vram-experts-gb 8.5 --draft off --max-context 32768`**（`0.1.72+` HIP 僅支援 `fp8`/`fp16`，並於 `0.1.73` 原生啟用單槽位 **Elastic K/V Cache + VRAM Guard** 防止 32K/64K 溢寫崩潰）；RDNA3/R9700/NVIDIA 則依顯存自動啟用 FP8 KV 與自適應草稿（`--draft-adapt`）。
 - **進階參數（PowerShell）**：
   - 加裝 Vision 看圖模組：`.\scripts\Setup-Inkling.ps1 -WithVision -LaunchGui`
   - 指定量化包：`.\scripts\Setup-Inkling.ps1 -ModelPack SQ-15 -LaunchGui`
@@ -93,9 +93,9 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 
 ---
 
-## 三、歷次優化演進紀錄與對比總表（Round 1 → Round 5）
+## 三、歷次優化演進紀錄與對比總表（Round 1 → Round 6）
 
-本專案歷經五輪系統性實測、瓶頸剖析與重構，每一輪的具體優化內容與量化收益如下：
+本專案歷經六輪系統性實測、瓶頸剖析與升級重構，每一輪的具體優化內容與量化收益如下：
 
 ### 歷次優化迭代總覽
 
@@ -106,7 +106,7 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 | **Round 3**<br>原生 7 級思考解鎖與多引擎橫評 | `636ea58` → `eb658c4` → `9f9c5e1` → `bcbea54`<br>*(2026-11-25–12-02)* | 1. 上游 `0.2.20` 鎖死 Inkling 思考模式；初期預設 `high` 會讓短 `max_tokens` Agent 燒光額度回傳空內容<br>2. 需驗證 Strata vs Unsloth `llama.cpp` / LM Studio 誰最快 | 1. 迭代 `patch_inkling_thinking.py` 至 v3，Gateway 與 GUI 全面支援 7 級思考與跨協定正規化，預設 `none`<br>2. `/v1/models` 補齊 Magpie 相容 `reasoning` / `supported_reasoning_levels` 欄位<br>3. 完成 Windows 6 套引擎同場實測，確認 Strata `.strata` 綜合勝出並精簡專案 | 兼顧 API 預設極速直答與隨選深度推理；確立 Windows 端 `Strata 0.1.66 HIP + SQ-10`（繁中 39.7 / 寫碼 40.5 tok/s）大幅領先 Vulkan/ROCm GGUF |
 | **Round 4**<br>全面安全加固與系統開銷降載 | `94415ac`<br>*(2026-12-02)* | 1. 本機控制台與開放閘道需防禦瀏覽器 CSRF、DNS Rebinding、視覺 SSRF 與金鑰暴力破解<br>2. `Verify-Download.py` 修復時重複讀檔兩次；GUI 背景輪詢與大日誌檔耗 CPU | 1. 加入 Ed25519 簽章驗證、GUI Host/Origin/CSP 守門、Gateway Vision SSRF 過濾與認證限流<br>2. 單次掃描全檔＋分區 SHA-256、`O(1)` 日誌尾讀、分頁隱藏自動暫停輪詢、多項記憶體快取<br>3. 12 GB 顯卡 64K 自動切 `k8v4`；新增 Tailscale 雙場景路由 Skill | 修復校驗 I/O 減半、64K 避免 WDDM 掉速（維持 VRAM 駐留）、無感安全防護與閒置零輪詢耗電 |
 | **Round 5**<br>Strata `0.1.72` 雙平台升級與 Metal / HIP / Gateway 極限壓榨 | `3f42451` → `d745dad`<br>*(2026-12-03 · Strata v0.2.24 / 0.1.72)* | 1. `0.1.72` Metal 軟體 FP8 KV 掉速 **-29%**；預設停用非 SQv2-20 的 DSpark<br>2. **`0.1.72` AMD HIP 後端停用 `k8v8/k8v4`**（傳入即報錯退出），且 RX 6700 XT 預設自動顯存上限（`7.86–8.10 GiB`）會讓 15/16 層 S_K 專家掉出 VRAM；Git Bash 下 `tar.exe` 會誤吃 `G:\` 路徑<br>3. Gateway 每連線新建執行緒、60 KB 重序列、`[DONE]` 斷開 Keep-Alive、GUI 受 `HTTP_PROXY` 影響 | 1. 雙平台升級 `engine/` + `control/` 至 `0.1.72`（修正 SWA 1024 長文 logits、多輪前綴複用、原生 `STRATA_INKLING_EFFORT=none`）<br>2. **macOS**：預設原生硬體 **`--kv fp16`** + `STRATA_INK_KEEP_MAPPED_PAGES=1`，爆發模式自動注入 `STRATA_INK_DRAFTER=dspark --draft-adapt`<br>3. **Windows RDNA2**：預設改採 **`--kv fp8` + `--vram-experts-gb 8.5`**（實測恢復全部 `16/16` S_K 專家駐留 VRAM，Prefill `+48%`），`gui/app.py` 自動將舊版 `k8v8/k8v4` 正規化為 `fp8`，安裝腳本鎖定 `System32\tar.exe`<br>4. **Gateway & GUI**：常駐 `ThreadPoolExecutor`、單次寫入 HTTP/1.1＋Date 快取、零重序列 `stream_options`、零配置 SSE 掃描、修復 Keep-Alive 排空、GUI 直連 `_GUI_POOL` | **Apple M5 SQ-10 六項平均 `25.75 → 32.10–32.25 tok/s (+25.2%)`**（較 `0.1.72 fp8` 快 **+41%**），9.6K Prefill **`477.9 p/s (+48%)`**、Decode **`29.2–29.5 tok/s (+45%)`**；**Windows RX 6700 XT** `0.1.72` 解除 `k8v8` 啟動錯誤並以 `--vram-experts-gb 8.5` 恢復全部 16/16 層 S_K 專家（Prefill `72.6 → 107.2 p/s`）；Gateway `/v1/models` 新連線 **`-47%`**、Ollama TTFT **`-31%`**、`get_status()` **`>1,500×`** |
-| **Round 6**<br>升級 Strata 引擎 `0.1.73` 與控制層 `0.1.75.2` | **本次更新**<br>*(2026-12-07 · v0.2.25 / v0.2.28)* | 1. 上游 Strata 自 `v0.2.25` 起為 `strata-inkling` 引入單槽位 **Elastic K/V Cache（2 MiB 按需映射）**、顯存保護與磁碟會話快取<br>2. `v0.2.26–v0.2.28` 將 `strata-control` 獨立推進至 `0.1.75.2`（而 `strata-inkling` 維持 `0.1.73`），舊腳本綁定單一版本變數無法解耦升級 | 1. 雙平台安裝腳本（`Setup-Inkling.ps1`、`install-mac.sh`）解耦 `EngineVersion` (`0.1.73` / `v0.2.25`) 與 `ControlVersion` (`0.1.75.2` / `v0.2.28`)，補齊全平台 SHA-256 鎖定與解壓失敗回滾保護<br>2. 升級本機 `engine/` 至 `0.1.73`（ROCm `10.2.0`）、`control/` 至 `0.1.75.2`，驗證 Ed25519 + 16 檔 SHA-256 與 RX 6700 XT `--selfcheck` 通過 | 支援 AMD/NVIDIA 單請求 **Elastic K/V Cache**（依上下文長度按 2 MiB 區塊動態配置顯存，長文更不易 OOM）；保留全部既有極速調校參數與原生 7 級思考支援 |
+| **Round 6**<br>升級 Strata 引擎 `0.1.73` 與控制層 `0.1.75.2` | `92c63b9`+<br>*(2026-12-07 · v0.2.25 / v0.2.28)* | 1. 上游 Strata 自 `v0.2.25` 起為 `strata-inkling` 引入單槽位 **Elastic K/V Cache（2 MiB 按需映射）**、**VRAM Guard**（壓力下自動彈性釋放冷專家至鎖定 RAM）與磁碟會話快取<br>2. `v0.2.26–v0.2.28` 將 `strata-control` 獨立推進至 `0.1.75.2`（而 `strata-inkling` 維持 `0.1.73`），舊腳本綁定單一版本變數無法解耦升級 | 1. 雙平台安裝腳本（`Setup-Inkling.ps1`、`install-mac.sh`）解耦 `EngineVersion` (`0.1.73` / `v0.2.25`) 與 `ControlVersion` (`0.1.75.2` / `v0.2.28`)，補齊全平台 SHA-256 鎖定與解壓失敗回滾保護<br>2. 升級本機 `engine/` 至 `0.1.73`（ROCm `10.2.0`）、`control/` 至 `0.1.75.2`，`gui/app.py` 與 `gui/index.html` 動態同步雙版本顯示，`Check-Inkling.py` 支援自動帶入 Gateway API Key<br>3. 通過 Ed25519 + 16 檔 SHA-256、RX 6700 XT `--selfcheck` 及完整 GUI → Control → Engine → Gateway（含 `reasoning_effort=low`）端對端實測 | 實機驗證 `16/16` 層 `S_K` 專家載入、**Elastic K/V Cache** 與 **VRAM Guard** 生效（高顯存壓力下改以彈性卸載冷專家取代 OOM/WDDM 崩潰）；Gateway Keep-Alive `/health` 中位延遲 **`0.218 ms`**；保留全部既有極速調校參數與原生 7 級思考支援 |
 
 ---
 
@@ -142,10 +142,10 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 
 ### 1. 雙平台橫向對比（最新調校成果）
 
-| 指標項目 | macOS · Apple M5 (24 GB 統一記憶體 · `0.1.72`) | Windows · AMD RX 6700 XT (12 GB VRAM) | 跨平台亮點對比 |
+| 指標項目 | macOS · Apple M5 (24 GB 統一記憶體 · `0.1.72+ / 0.1.73`) | Windows · AMD RX 6700 XT (12 GB VRAM · `0.1.73`) | 跨平台亮點對比 |
 |---|---|---|---|
 | **運算後端** | **Metal 4 MPP 神經加速器 (`mpp=1`)** | HIP RDNA2 (`gfx1031`, 無 WMMA) | M5 硬體矩陣加速 Prefill |
-| **最佳日常預設參數** | `SQ-10` · `--kv fp16 --draft off --chunk 1024`（32K） | `SQ-10` · `--kv fp8 --vram-experts-gb 8.5 --draft off`（32K/64K） | `0.1.72` 雙平台依後端自動套用最優 KV 與顯存策略 |
+| **最佳日常預設參數** | `SQ-10` · `--kv fp16 --draft off --chunk 1024`（32K） | `SQ-10` · `--kv fp8 --vram-experts-gb 8.5 --draft off`（32K/64K） | `0.1.73` 雙平台依後端自動套用最優 KV 與顯存策略，AMD 支援 Elastic K/V + VRAM Guard |
 | **高精度可選量化包** | `SQ-15`（14.35 GB · 96.68% Top-1，繁中 27.3 tok/s） | `SQ-10`（10.47 GB · 100% VRAM 駐留） | 24 GB Mac 可於 GUI 自由切換 |
 | **冷啟動載入時間** | **0.61–0.78 s**（mmap 零拷貝 + `KEEP_MAPPED`） | 8.6 s（PCIe 拷貝進 VRAM） | **M5 冷啟動快 11×+** |
 | **繁體中文日常 (`t=1.0`)** | **32.7–32.9 tok/s** *(SQ-10)* / 27.3 *(SQ-15)* | 25.4–39.7 tok/s *(依測試口徑)* | 雙平台皆具流暢打字機體感 |
@@ -193,7 +193,7 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 ## 五、專案架構與進階使用建議
 
 ### 專案目錄結構
-- `install-mac.sh` / `Install.cmd` + `scripts/Setup-Inkling.ps1`：跨平台一鍵安裝與自動升級至 Strata `v0.2.24`（`0.1.72`）。
+- `install-mac.sh` / `Install.cmd` + `scripts/Setup-Inkling.ps1`：跨平台一鍵安裝與自動升級至 Strata 引擎 `0.1.73`（`v0.2.25`）與控制層 `0.1.75.2`（`v0.2.28`）。
 - `gui/app.py` + `gui/index.html`：本機圖形控制台伺服器（`:8088`）、模型生命週期管理、衝突與記憶體壓力偵測、硬體最佳參數生成。
 - `gateway/gateway.py`：低延遲四協定開放 Agent API 閘道（預設 `:11435`，範本見 `gateway-config.example.json`）。
 - `scripts/Verify-Download.py`：單次掃描全檔＋分區 SHA-256 校驗與 32 MiB Range 並發自修復工具。
@@ -202,7 +202,7 @@ export ANTHROPIC_MODEL="inkling-2-mini"
 - `.agents/skills/local-llm-routing/`：跨機 Tailscale 連線至 Windows GPU 工作站（Bonsai 2.5 vs Inkling-2-Mini 雙場景安全互斥切換）的 Agent Skill 與客戶端設定範本。
 
 ### Apple Silicon 24 GB 進階榨乾建議
-1. **保持原生 `--kv fp16`**：在 Strata `0.1.72` 上，`fp16` 比 `fp8` 快 **+41%** 且完全無損；僅在 16 GB 機型或多開大型 App 記憶體極度吃緊時，才手動切回 `fp8` 換取 672 MiB 空間（或改 `--chunk 512` 省 410 MiB 同時再微增 Decode 速度至 32.25 tok/s）。
+1. **保持原生 `--kv fp16`**：在 Strata `0.1.72+ / 0.1.73` 上，`fp16` 比 `fp8` 快 **+41%** 且完全無損；僅在 16 GB 機型或多開大型 App 記憶體極度吃緊時，才手動切回 `fp8` 換取 672 MiB 空間（或改 `--chunk 512` 省 410 MiB 同時再微增 Decode 速度至 32.25 tok/s）。
 2. **減少統一記憶體 Swap**：執行 `SQ-15`（`TotalAlloc 15.70 GiB`）前建議先關閉 Google Chrome、Docker Desktop 等高耗 RAM 軟體；日常邊開瀏覽器多工則強烈推薦預設 `SQ-10`（僅佔 `12.09 GiB` 且快 30%）。
 3. **64K 超長上下文**：24 GB Mac 預設 Metal 工作集上限為 `17.76 GiB`；如需於 `SQ-15` 跑 64K，可暫時調整 `sudo sysctl iogpu.wired_limit_mb=19456`（重開機自動還原）。
 
@@ -213,9 +213,9 @@ Inkling-2-Mini 共 48 個虛擬訪問層（24 層雙迴圈），其中**僅 8 �
 
 | 組態（`SQ-10` 權重 `9.75 GiB`） | KV + SWA Cache | 模型＋KV 合計 | 實測備註 |
 |---|---:|---:|---|
-| 🏆 **`0.1.72` HIP：`32K` + `--kv fp8 --vram-experts-gb 8.5`** | **`0.58 GiB`** | **`~10.33 GiB`** | **Strata `0.1.72` 預設推薦**：HIP 僅支援 `fp8`/`fp16`，`--vram-experts-gb 8.5` 確保全部 `16/16` S_K 專家駐留 VRAM（預設 `7.86–8.10 GiB` 會掉剩 `1/16` 層） |
-| 🚀 **`0.1.72` HIP：`64K` + `--kv fp8 --vram-experts-gb 8.5`** | `1.08 GiB` | `~10.83 GiB` | 需桌面空餘 VRAM ≥ 11 GB（否則易溢入 Shared RAM） |
-| 舊版 `0.1.66` 參考：`64K` + `k8v4`（`0.1.72` HIP 已停用） | `0.83 GiB` | `~10.58 GiB` | `0.1.66` 開桌面可達 `34.5 tok/s`；升級 `0.1.72` 後 `gui/app.py` 會自動轉為 `fp8` 避免啟動報錯 |
+| 🏆 **`0.1.73` HIP：`32K` + `--kv fp8 --vram-experts-gb 8.5`** | **`0.58 GiB`** *(Elastic 2 MiB 按需)* | **`~10.33 GiB`** | **Strata `0.1.73` 預設推薦**：HIP 僅支援 `fp8`/`fp16`，`--vram-experts-gb 8.5` 確保全部 `16/16` S_K 專家駐留 VRAM，並由 **Elastic K/V + VRAM Guard** 在顯存吃緊時自動釋放最冷專家防 OOM |
+| 🚀 **`0.1.73` HIP：`64K` + `--kv fp8 --vram-experts-gb 8.5`** | `1.08 GiB` *(Elastic 2 MiB 按需)* | `~10.83 GiB` | 需桌面空餘 VRAM ≥ 11 GB 才能全駐留滿速；顯存不足時 `0.1.73` VRAM Guard 會彈性卸載冷專家保活 |
+| 舊版 `0.1.66` 參考：`64K` + `k8v4`（`0.1.72+` HIP 已停用） | `0.83 GiB` | `~10.58 GiB` | `0.1.66` 開桌面可達 `34.5 tok/s`；升級 `0.1.72+` 後 `gui/app.py` 會自動轉為 `fp8` 避免啟動報錯 |
 
 - 實測經由 Open Agent Gateway（`:11435`）＋ Tailscale 的額外開銷僅 **`~9–39 ms`**；若遠端掉到 `<20 tok/s`，元凶幾乎都是背景程式把顯存擠入 Windows Shared RAM（走 PCIe）。重度 64K–128K Prefill 工作流建議導向具備 Metal 4 MPP 的 **MacBook Pro M5 24 GB**（Prefill 快 4× 以上且 64K 零溢出）。
 

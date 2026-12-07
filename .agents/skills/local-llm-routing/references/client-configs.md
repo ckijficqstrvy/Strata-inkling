@@ -22,7 +22,7 @@ Both services on the Windows GPU workstation are configured for Tailscale inboun
      }
      ```
    * Live-reloaded via `POST http://127.0.0.1:8088/api/gateway/config` with header `X-Inkling-GUI: 1` (required by GUI CSRF protection), or via the GUI console / restarting the gateway.
-   * *Context & KV profile*: Use `"default_context": 32768, "default_kv": "k8v8"` for peak speed (`~39.4 tok/s` on clean VRAM), or `"default_context": 65536, "default_kv": "k8v4"` (`~10.58 GiB` model+KV footprint, verified **`34.5 tok/s`** via `:11435` even with desktop apps running) for 64K+ Agents.
+   * *Context & KV profile (Strata `0.1.73` HIP)*: Use `"default_context": 32768, "default_kv": "fp8"` (plus automatic `--vram-experts-gb 8.5` on 12 GB RDNA2) for peak speed (`~37–39 tok/s` on clean VRAM), or `"default_context": 65536, "default_kv": "fp8"` (`~10.83 GiB` total with `0.1.73` Elastic K/V Cache + VRAM Guard) for 64K Agents. Legacy `k8v8`/`k8v4` values are automatically normalized to `fp8` by `gui/app.py` since `0.1.72+` HIP only supports `fp8`/`fp16`.
    * *Hardening tip*: If this workstation connects to untrusted LAN/Wi-Fi, either set `"api_key"` in `gateway-config.json` (protected by constant-time compare + brute-force rate limiting) or restrict `"host"` to the Windows Tailscale IP (`100.x.y.z`) instead of `0.0.0.0`.
 3. **Remote Switching via SSH (`:22`)**:
    * Windows OpenSSH Server (`sshd`) listens on Tailscale port `22` with ED25519 key auth so external machines can invoke `switch-local-llm.ps1` automatically whenever switching between Scenario 1 and Scenario 2.

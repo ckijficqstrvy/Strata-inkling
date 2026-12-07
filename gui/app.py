@@ -109,6 +109,7 @@ _DISK_CACHE: dict = {"ts": 0.0, "free_gb": 0.0}
 _STATUS_TTL_CACHE: dict = {"ts": 0.0, "data": None}
 _STATIC_FILE_CACHE: dict[str, tuple[int, bytes]] = {}
 _ENGINE_VER_CACHE: dict = {"mtime": -1, "ver": "0.1.73"}
+_CONTROL_VER_CACHE: dict = {"mtime": -1, "ver": "0.1.75.2"}
 _GUI_POOL = _BackendConnPool(maxsize=4)
 _HW_CACHE: dict | None = None
 _HTTPD_REF: list[ThreadingHTTPServer] = []
@@ -127,6 +128,19 @@ def _read_engine_version() -> str:
     except Exception:
         pass
     return _ENGINE_VER_CACHE["ver"]
+
+
+def _read_control_version() -> str:
+    ver_file = CONTROL_DIR / "VERSION"
+    try:
+        mt = ver_file.stat().st_mtime_ns
+        if mt != _CONTROL_VER_CACHE["mtime"]:
+            ver = ver_file.read_text(encoding="utf-8-sig").strip() or "0.1.75.2"
+            _CONTROL_VER_CACHE["mtime"] = mt
+            _CONTROL_VER_CACHE["ver"] = ver
+    except Exception:
+        pass
+    return _CONTROL_VER_CACHE["ver"]
 
 
 def _query_metal_workset_gib() -> float | None:
@@ -798,6 +812,7 @@ def get_status(force: bool = False) -> dict:
             "engine_ok": engine_ok,
             "engine_version": f"strata-inkling {eng_ver} ({hw['backend'].upper()})",
             "engine_semver": eng_ver,
+            "control_semver": _read_control_version(),
         },
         "gateway": _GATEWAY_REF[0].status() if _GATEWAY_REF else None,
         "warnings": _check_conflicts(port),
