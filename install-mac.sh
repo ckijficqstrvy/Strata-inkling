@@ -8,8 +8,12 @@ set -euo pipefail
 # ==============================================================================
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-STRATA_RELEASE="v0.2.24"
-ENGINE_VERSION="0.1.72"
+STRATA_RELEASE="v0.2.25"
+ENGINE_VERSION="0.1.73"
+ENGINE_SHA="7329a34219d9557ba54ea1342b647e29ae6179691ddd4fde2aeb57aba0ad9cd7"
+CONTROL_RELEASE="v0.2.28"
+CONTROL_VERSION="0.1.75.2"
+CONTROL_SHA="a324198c05f061f955b3f62283e97d9f6104f45b159064bf8d90e4f53d4488bb"
 MODEL_PACK="auto"
 BACKEND_PORT=8081
 GATEWAY_PORT=11435
@@ -114,6 +118,16 @@ fi
 
 mkdir -p "$ROOT/downloads" "$ROOT/engine" "$ROOT/control" "$MODEL_DIR" "$ROOT/packs/$PACK_KEY/tokenizer" "$ROOT/logs"
 
+verify_sha256() {
+  local file="$1" expected="$2"
+  local actual
+  actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "[ERROR] SHA-256 mismatch for $file (got $actual, expected $expected)" >&2
+    exit 1
+  fi
+}
+
 # 1. Download & extract macOS Metal strata-inkling engine (1.0 MB, embedded Metal kernels)
 ENGINE_BIN="$ROOT/engine/strata-inkling"
 ENGINE_TGZ="$ROOT/downloads/strata-inkling-${ENGINE_VERSION}-macos-arm64-metal.tar.gz"
@@ -126,6 +140,7 @@ if [[ ! -x "$ENGINE_BIN" || "$CUR_ENG_VER" != "$ENGINE_VERSION" ]]; then
   curl -fSL -C - --retry 5 --connect-timeout 30 \
     "https://github.com/Niko1221/Strata/releases/download/${STRATA_RELEASE}/strata-inkling-${ENGINE_VERSION}-macos-arm64-metal.tar.gz" \
     -o "$ENGINE_TGZ"
+  verify_sha256 "$ENGINE_TGZ" "$ENGINE_SHA"
   rm -rf "$ROOT/engine" && mkdir -p "$ROOT/engine"
   tar -xzf "$ENGINE_TGZ" -C "$ROOT/engine"
   chmod +x "$ENGINE_BIN"
@@ -135,17 +150,22 @@ fi
 
 # 2. Download & extract macOS strata-control (bundled Python 3.12 + serve/server.py)
 PYTHON_BIN="$ROOT/control/python/bin/python3"
-CONTROL_TGZ="$ROOT/downloads/strata-control-${ENGINE_VERSION}-macos-arm64.tar.gz"
-if [[ ! -x "$PYTHON_BIN" || "$CUR_ENG_VER" != "$ENGINE_VERSION" ]]; then
-  echo "[2/6] Downloading strata-control ${ENGINE_VERSION} (macOS arm64 + Python 3.12)..."
+CONTROL_TGZ="$ROOT/downloads/strata-control-${CONTROL_VERSION}-macos-arm64.tar.gz"
+CUR_CTRL_VER=""
+if [[ -f "$ROOT/control/VERSION" ]]; then
+  CUR_CTRL_VER="$(tr -d '[:space:]' < "$ROOT/control/VERSION" 2>/dev/null || true)"
+fi
+if [[ ! -x "$PYTHON_BIN" || "$CUR_CTRL_VER" != "$CONTROL_VERSION" ]]; then
+  echo "[2/6] Downloading strata-control ${CONTROL_VERSION} (macOS arm64 + Python 3.12)..."
   curl -fSL -C - --retry 5 --connect-timeout 30 \
-    "https://github.com/Niko1221/Strata/releases/download/${STRATA_RELEASE}/strata-control-${ENGINE_VERSION}-macos-arm64.tar.gz" \
+    "https://github.com/Niko1221/Strata/releases/download/${CONTROL_RELEASE}/strata-control-${CONTROL_VERSION}-macos-arm64.tar.gz" \
     -o "$CONTROL_TGZ"
+  verify_sha256 "$CONTROL_TGZ" "$CONTROL_SHA"
   rm -rf "$ROOT/control" && mkdir -p "$ROOT/control"
   tar -xzf "$CONTROL_TGZ" -C "$ROOT/control"
   xattr -dr com.apple.quarantine "$ROOT/control" 2>/dev/null || true
 else
-  echo "[2/6] strata-control ${ENGINE_VERSION} already installed."
+  echo "[2/6] strata-control ${CONTROL_VERSION} already installed."
 fi
 
 # Cryptographically verify engine Ed25519 signature + full SHA-256 manifest BEFORE removing quarantine
@@ -166,15 +186,6 @@ xattr -dr com.apple.quarantine "$ROOT/engine" 2>/dev/null || true
 
 # 3. Download & verify tokenizer & config files
 echo "[3/6] Downloading & verifying tokenizer & config files..."
-verify_sha256() {
-  local file="$1" expected="$2"
-  local actual
-  actual="$(shasum -a 256 "$file" | awk '{print $1}')"
-  if [[ "$actual" != "$expected" ]]; then
-    echo "[ERROR] SHA-256 mismatch for $file (got $actual, expected $expected)" >&2
-    exit 1
-  fi
-}
 for pair in \
   "SHA256SUMS.txt:" \
   "chat_template.jinja:53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc" \

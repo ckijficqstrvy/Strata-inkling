@@ -3,8 +3,10 @@
     [string]$EngineFlavor = 'auto',
     [ValidateSet('auto', 'SQ-10', 'SQ-15', 'SQ-20')]
     [string]$ModelPack = 'auto',
-    [string]$StrataRelease = 'v0.2.24',
-    [string]$EngineVersion = '0.1.72',
+    [string]$StrataRelease = 'v0.2.25',
+    [string]$EngineVersion = '0.1.73',
+    [string]$ControlRelease = 'v0.2.28',
+    [string]$ControlVersion = '0.1.75.2',
     [int]$BackendPort = 8081,
     [int]$GatewayPort = 11435,
     [switch]$WithVision,
@@ -63,7 +65,7 @@ $packMeta = @{
 
 $isRdna2 = ($EngineFlavor -eq 'hip-rdna2')
 $backendName = if ($EngineFlavor.StartsWith('cuda')) { 'cuda' } else { 'hip' }
-# Strata 0.1.72 HIP backend supports fp8 / fp16 only (k8v8/k8v4 rejected on HIP); fp8 halves KV VRAM on 12 GB cards.
+# Strata 0.1.72+ HIP backend supports fp8 / fp16 only (k8v8/k8v4 rejected on HIP); fp8 halves KV VRAM on 12 GB cards.
 $defaultKv = 'fp8'
 $defaultDraft = if ($isRdna2) { 'off' } else { 'dspark' }
 
@@ -101,6 +103,14 @@ foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path $d | Out-Null 
 
 # 3. Download & extract strata-inkling engine
 $knownArchiveSha = @{
+    'strata-inkling-0.1.73-windows-x86_64-hip-rdna2.tar.gz' = '35b2ff9298ebf48abb9c6f5b574cbc98493ebb6cd13486e38d3a99930c034244'
+    'strata-inkling-0.1.73-windows-x86_64-hip-rdna3.tar.gz' = '63aba05804d6673db4f354c74005c1c830d20923fa2f688168c9c1e06604f834'
+    'strata-inkling-0.1.73-windows-x86_64-hip-rx9070.tar.gz' = 'bd810d094f62df5ffbcb207dcb6f887bec81114b70d9e0ac4b909f40d15b6d66'
+    'strata-inkling-0.1.73-windows-x86_64-hip-strix.tar.gz' = 'fa7482a6dc9f406b74198fe87c3ec656c46c7df33e612e8469fd8fe7f564376b'
+    'strata-inkling-0.1.73-windows-x86_64-cuda-cuda12.tar.gz' = '239e74bf821e579799da8c64b2677fec7a8b88d6e2c41873e0e6de6ccfab59c7'
+    'strata-inkling-0.1.73-windows-x86_64-cuda-cuda13.tar.gz' = 'e60431ab33d5bdb13f2380392cd8412097e3ba80a3aca1aaae61acb1e4db9b8e'
+    'strata-control-0.1.75.2-windows-x86_64.zip'            = 'dbdf09a219a4bd9268a260120a38e49bd502fc1d3633a83bb60361e9c67c46f1'
+    'strata-control-0.1.73-windows-x86_64.zip'              = '53f5d172b202265d6127663e75084bf1345ef8edebc89fd02cb2e73c1d0303aa'
     'strata-inkling-0.1.72-windows-x86_64-hip-rdna2.tar.gz' = '71f5c8d3a44f262a85895f111e2c4209fb572ff3e57dd42d3ea27ce0ccd4b55c'
     'strata-control-0.1.72-windows-x86_64.zip'              = 'fd3516d58f453055848348030e32d17ca063a93749c1b1eb8d252daa34c94af5'
     'strata-inkling-0.1.66-windows-x86_64-hip-rdna2.tar.gz' = 'a0b0c9a832aaa7f111ce5732cd2e965fabe921d2cea1efc770a27e16c6cf3df0'
@@ -140,20 +150,28 @@ if (!(Test-Path $engineExe) -or ($curEngVer -ne $EngineVersion)) {
 # 4. Download & extract strata-control (bundled Python 3.12 + serve/server.py)
 $python = Join-Path $root 'control\python\python.exe'
 $pythonw = Join-Path $root 'control\python\pythonw.exe'
-$controlArchiveName = "strata-control-$EngineVersion-windows-x86_64.zip"
+$controlArchiveName = "strata-control-$ControlVersion-windows-x86_64.zip"
 $controlArchive = Join-Path $root "downloads\$controlArchiveName"
-if (!(Test-Path $python) -or ($curEngVer -ne $EngineVersion)) {
-    Write-Host "[2/6] Downloading strata-control $EngineVersion (with bundled Python 3.12)..." -ForegroundColor Yellow
-    $url = "https://github.com/Niko1221/Strata/releases/download/$StrataRelease/$controlArchiveName"
+$curCtrlVer = ''
+$ctrlVerPath = Join-Path $root 'control\VERSION'
+if (Test-Path $ctrlVerPath) {
+    try { $curCtrlVer = (Get-Content $ctrlVerPath -Raw).Trim() } catch {}
+}
+if (!(Test-Path $python) -or ($curCtrlVer -ne $ControlVersion)) {
+    Write-Host "[2/6] Downloading strata-control $ControlVersion (with bundled Python 3.12)..." -ForegroundColor Yellow
+    $url = "https://github.com/Niko1221/Strata/releases/download/$ControlRelease/$controlArchiveName"
     & curl.exe -fSL -C - --retry 5 --connect-timeout 30 $url -o $controlArchive
     if ($LASTEXITCODE -ne 0) { throw "Failed to download strata-control." }
     if ($knownArchiveSha.ContainsKey($controlArchiveName)) {
         Assert-FileSha256 $controlArchive $knownArchiveSha[$controlArchiveName] $controlArchiveName
     }
     & $tarExe -xf $controlArchive -C (Join-Path $root 'control')
-    if ($LASTEXITCODE -ne 0) { throw "Failed to extract strata-control archive." }
+    if ($LASTEXITCODE -ne 0) {
+        Remove-Item -Path $ctrlVerPath -Force -ErrorAction SilentlyContinue
+        throw "Failed to extract strata-control archive. Please close any running Inkling GUI/Gateway first."
+    }
 } else {
-    Write-Host "[2/6] strata-control $EngineVersion already installed." -ForegroundColor Green
+    Write-Host "[2/6] strata-control $ControlVersion already installed." -ForegroundColor Green
 }
 
 # Cryptographically verify extracted engine Ed25519 signature & full SHA-256 manifest (covers all GPU flavors)

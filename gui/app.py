@@ -108,7 +108,7 @@ _STATE_FILE_CACHE: dict = {"mtime": -1, "data": None}
 _DISK_CACHE: dict = {"ts": 0.0, "free_gb": 0.0}
 _STATUS_TTL_CACHE: dict = {"ts": 0.0, "data": None}
 _STATIC_FILE_CACHE: dict[str, tuple[int, bytes]] = {}
-_ENGINE_VER_CACHE: dict = {"mtime": -1, "ver": "0.1.72"}
+_ENGINE_VER_CACHE: dict = {"mtime": -1, "ver": "0.1.73"}
 _GUI_POOL = _BackendConnPool(maxsize=4)
 _HW_CACHE: dict | None = None
 _HTTPD_REF: list[ThreadingHTTPServer] = []
@@ -121,7 +121,7 @@ def _read_engine_version() -> str:
         mt = build_json.stat().st_mtime_ns
         if mt != _ENGINE_VER_CACHE["mtime"]:
             bj = json.loads(build_json.read_text(encoding="utf-8-sig"))
-            ver = str(bj.get("version") or "0.1.72").strip()
+            ver = str(bj.get("version") or "0.1.73").strip()
             _ENGINE_VER_CACHE["mtime"] = mt
             _ENGINE_VER_CACHE["ver"] = ver
     except Exception:
@@ -197,7 +197,7 @@ def _compute_hardware_capabilities(hw: dict) -> dict:
         locked_kv = {"k8v8": "Metal 後端不支援", "k8v4": "Metal 後端不支援"}
     elif backend == "hip":
         allowed_kv = ["fp8", "fp16"]
-        locked_kv = {"k8v8": "HIP 0.1.72 不支援", "k8v4": "HIP 0.1.72 不支援"}
+        locked_kv = {"k8v8": "HIP 0.1.72+ 不支援", "k8v4": "HIP 0.1.72+ 不支援"}
     else:
         allowed_kv = ["fp8", "fp16", "k8v8", "k8v4"]
         locked_kv = {}
